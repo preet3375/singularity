@@ -9,17 +9,22 @@ from exchange.errors import (
     UnknownOrderError,
     UnknownTraderError,
 )
-from exchange.interface import Exchange, FillCallback, Side
+from exchange.interface import Exchange, FillCallback
+from exchange.models import Account, Order, OrderStatus, Side, Trade
 
 __all__ = [
+    "Account",
     "Exchange",
     "ExchangeError",
     "FillCallback",
     "InsufficientCashError",
     "InsufficientSharesError",
     "InvalidOrderError",
+    "Order",
+    "OrderStatus",
     "SelfTradeError",
     "Side",
+    "Trade",
     "UnknownOrderError",
     "UnknownTraderError",
 ]

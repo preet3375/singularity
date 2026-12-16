@@ -5,21 +5,21 @@ Architecture notes:
 - All prices and cash amounts are integers in paise (1 INR = 100 paise).
 - All quantities are whole shares (positive integers).
 - Bots interact directly with this class in Python; no HTTP/web server is used.
-- All return values are read-only copies, never mutable internal exchange state.
-- Concrete immutable data model classes will be added in Phase 1, Part 1.2.
+- All return values are frozen read-only copies, never mutable internal state.
 """
 
-from typing import Any, Callable, Literal, Optional
+from typing import Any, Callable, Optional
 
-Side = Literal["BUY", "SELL"]
+from exchange.models import Account, Order, Side, Trade
+
 FillCallback = Callable[[Any], None]
 
 
 class Exchange:
     """Contract for the single-stock simulated exchange.
 
-    Method bodies are intentionally stubbed with ``NotImplementedError`` in Part 1.1.
-    Data model classes, order book, and matching logic are added in subsequent parts.
+    Method bodies are intentionally stubbed with ``NotImplementedError`` until
+    order book and matching logic are implemented in subsequent parts.
     """
 
     def __init__(self, symbol: str = "SING") -> None:
@@ -35,7 +35,7 @@ class Exchange:
         trader_id: str,
         initial_cash_paise: int,
         initial_shares: int = 0,
-    ) -> Any:
+    ) -> Account:
         """Register a trader account with starting virtual cash and shares.
 
         Args:
@@ -44,7 +44,7 @@ class Exchange:
             initial_shares: Starting whole-share inventory (>= 0).
 
         Returns:
-            A read-only snapshot of the newly created trader account.
+            A frozen ``Account`` snapshot of the newly created trader account.
 
         Raises:
             InvalidOrderError: If ``trader_id`` is invalid/already registered or
@@ -59,37 +59,37 @@ class Exchange:
         price_paise: int,
         quantity: int,
         client_order_id: str,
-    ) -> Any:
+    ) -> Order:
         """Submit a limit order for the exchange's single stock.
 
         Idempotent per ``(trader_id, client_order_id)``: retrying with the same
-        client order ID returns the existing order snapshot without creating a
-        duplicate order.
+        client order ID returns the existing ``Order`` snapshot without creating
+        a duplicate order.
 
         Args:
             trader_id: Registered trader placing the order.
-            side: ``"BUY"`` or ``"SELL"``.
+            side: ``Side.BUY`` or ``Side.SELL``.
             price_paise: Limit price in integer paise (> 0).
             quantity: Order size in whole shares (> 0).
             client_order_id: Caller-supplied unique ID for safe retries.
 
         Returns:
-            A read-only snapshot of the accepted (and possibly filled/partially
-            filled) order.
+            A frozen ``Order`` snapshot of the accepted (and possibly filled or
+            partially filled) order.
 
         Raises:
             UnknownTraderError: If ``trader_id`` is not registered.
             InvalidOrderError: If side, price, quantity, or ``client_order_id``
                 is invalid, or if ``client_order_id`` is reused with conflicting
                 order parameters.
-            InsufficientCashError: If a ``"BUY"`` order exceeds available cash.
-            InsufficientSharesError: If a ``"SELL"`` order exceeds available shares.
+            InsufficientCashError: If a ``Side.BUY`` order exceeds available cash.
+            InsufficientSharesError: If a ``Side.SELL`` order exceeds available shares.
             SelfTradeError: If the order would cross a resting order owned by the
                 same trader.
         """
         raise NotImplementedError
 
-    def cancel_order(self, trader_id: str, order_id: str) -> Any:
+    def cancel_order(self, trader_id: str, order_id: str) -> Order:
         """Cancel an open or partially filled order and release reserved funds/shares.
 
         Args:
@@ -97,7 +97,7 @@ class Exchange:
             order_id: Exchange-assigned ID of the order to cancel.
 
         Returns:
-            A read-only snapshot of the cancelled order.
+            A frozen ``Order`` snapshot with ``OrderStatus.CANCELLED``.
 
         Raises:
             UnknownTraderError: If ``trader_id`` is not registered.
@@ -107,28 +107,28 @@ class Exchange:
         """
         raise NotImplementedError
 
-    def get_order(self, order_id: str) -> Any:
-        """Fetch a read-only snapshot of a single order by exchange order ID.
+    def get_order(self, order_id: str) -> Order:
+        """Fetch a frozen snapshot of a single order by exchange order ID.
 
         Args:
             order_id: Exchange-assigned order identifier.
 
         Returns:
-            A read-only order snapshot.
+            A frozen ``Order`` snapshot.
 
         Raises:
             UnknownOrderError: If ``order_id`` does not exist.
         """
         raise NotImplementedError
 
-    def get_open_orders(self, trader_id: str) -> tuple[Any, ...]:
+    def get_open_orders(self, trader_id: str) -> tuple[Order, ...]:
         """List all currently open or partially filled orders for a trader.
 
         Args:
             trader_id: Registered trader identifier.
 
         Returns:
-            An immutable tuple of read-only order snapshots.
+            An immutable tuple of frozen ``Order`` snapshots.
 
         Raises:
             UnknownTraderError: If ``trader_id`` is not registered.
@@ -159,29 +159,29 @@ class Exchange:
         """
         raise NotImplementedError
 
-    def get_account(self, trader_id: str) -> Any:
+    def get_account(self, trader_id: str) -> Account:
         """Fetch a trader's current balances and reserved holdings.
 
         Args:
             trader_id: Registered trader identifier.
 
         Returns:
-            A read-only account snapshot with available and reserved cash (paise)
-            and whole shares.
+            A frozen ``Account`` snapshot with total, reserved, and derived
+            available cash (paise) and whole shares.
 
         Raises:
             UnknownTraderError: If ``trader_id`` is not registered.
         """
         raise NotImplementedError
 
-    def get_trades(self, limit: Optional[int] = None) -> tuple[Any, ...]:
+    def get_trades(self, limit: Optional[int] = None) -> tuple[Trade, ...]:
         """Fetch executed trades in chronological order (or most recent ``limit``).
 
         Args:
             limit: Optional positive maximum number of recent trades to return.
 
         Returns:
-            An immutable tuple of read-only trade snapshots.
+            An immutable tuple of frozen ``Trade`` snapshots.
 
         Raises:
             InvalidOrderError: If ``limit`` is provided and is not a positive integer.

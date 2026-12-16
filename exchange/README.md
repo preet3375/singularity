@@ -3,102 +3,114 @@
 ## Purpose
 Simulated stock exchange for **Singularity** (virtual money only). Provides a direct Python interface (`exchange.Exchange`) for submitting, canceling, and matching orders without HTTP or web servers.
 
-## Design Decisions (Part 1.1)
+## Design Decisions
 - **Single stock only**: The exchange simulates one stock (default symbol `"SING"`), so order and market-data methods do not take a ticker argument.
 - **Integer units**: All prices and cash balances are integers in **paise** (`1 INR = 100 paise`). All share quantities are whole-number integers (`>= 1` for orders, `>= 0` for balances).
-- **Idempotent order submission**: `submit_limit_order` requires a caller-provided `client_order_id`. Retrying the same `(trader_id, client_order_id)` returns the existing order snapshot instead of creating a duplicate order.
-- **Read-only return values**: Every query or command returns an immutable/copied snapshot (data model classes will be implemented in Part 1.2). Callers can never mutate internal exchange state.
+- **Sequence ordering**: Monotonically increasing integer sequence numbers (not wall-clock timestamps) determine price-time priority.
+- **Idempotent order submission**: `submit_limit_order` requires a caller-provided `client_order_id`. Retrying the same `(trader_id, client_order_id)` returns the existing `Order` snapshot instead of creating a duplicate order.
+- **Frozen read-only models**: `Order`, `Trade`, and `Account` are frozen dataclasses. Callers can never mutate internal exchange state; any update produces a new copy.
 - **Fill notifications**: Traders can receive fills via push callbacks (`subscribe_fills`) or by draining unread fill events (`poll_fills`).
 
 ## Planned Parts
-- **Part 1.1 (Current)**: Package setup, domain exceptions (`errors.py`), and `Exchange` interface contract (`interface.py`).
-- **Part 1.2**: Immutable data models (Order, Trade, Account, Depth, Fill).
+- **Part 1.1 (Done)**: Package setup, domain exceptions (`errors.py`), and `Exchange` interface contract (`interface.py`).
+- **Part 1.2 (Current)**: Frozen, validated data models (`models.py`): `Side`, `OrderStatus`, `Order`, `Trade`, `Account`.
 - **Part 1.3+**: Order book (price-time priority), matching engine, order management, and full validation suite.
+
+---
+
+## Data Models (`exchange/models.py`)
+All models are frozen dataclasses (`@dataclass(frozen=True)`) and raise domain exceptions from `exchange/errors.py` on invalid construction:
+
+- **`Side`** (`StrEnum`): `Side.BUY`, `Side.SELL`.
+- **`OrderStatus`** (`StrEnum`): `OrderStatus.OPEN`, `OrderStatus.PARTIALLY_FILLED`, `OrderStatus.FILLED`, `OrderStatus.CANCELLED`.
+- **`Order`**: `order_id`, `client_order_id`, `trader_id`, `side`, `price_paise` (`> 0`), `quantity` (`> 0`), `remaining_quantity` (`0..quantity`), `status` (consistent with `remaining_quantity`), `sequence` (`>= 0`), plus derived `filled_quantity` (`quantity - remaining_quantity`).
+- **`Trade`**: `trade_id`, `price_paise` (`> 0`), `quantity` (`> 0`), `buyer_id`, `seller_id` (must differ from `buyer_id`), `buy_order_id`, `sell_order_id` (must differ from `buy_order_id`), `sequence` (`>= 0`).
+- **`Account`**: `trader_id`, `cash_paise` (`>= 0`), `reserved_cash_paise` (`0..cash_paise`), `shares` (`>= 0`), `reserved_shares` (`0..shares`), plus derived `available_cash_paise` and `available_shares`.
 
 ---
 
 ## Exceptions (`exchange/errors.py`)
 All exceptions inherit from `ExchangeError`:
 - `InvalidOrderError`: Invalid order/query parameters, duplicate registration, invalid state transitions, or conflicting `client_order_id` reuse.
-- `InsufficientCashError`: Trader does not have enough available cash (in paise) to fund a `BUY` order.
-- `InsufficientSharesError`: Trader does not have enough available whole shares to fund a `SELL` order.
+- `InsufficientCashError`: Trader does not have enough available cash (in paise) for a `BUY` order or has invalid/negative cash balances.
+- `InsufficientSharesError`: Trader does not have enough available whole shares for a `SELL` order or has invalid/negative share balances.
 - `UnknownTraderError`: Operation references a `trader_id` that has not been registered.
 - `UnknownOrderError`: Operation references an `order_id` that does not exist.
-- `SelfTradeError`: Incoming order would match against a resting order belonging to the same trader.
+- `SelfTradeError`: Incoming order or trade would match a trader against their own order.
 
 ---
 
 ## `Exchange` Contract (`exchange/interface.py`)
 
-### `register_trader(trader_id: str, initial_cash_paise: int, initial_shares: int = 0)`
+### `register_trader(trader_id: str, initial_cash_paise: int, initial_shares: int = 0) -> Account`
 - **Inputs**:
   - `trader_id`: Non-empty unique string identifying the trader.
   - `initial_cash_paise`: Starting virtual cash in integer paise (`>= 0`).
   - `initial_shares`: Starting whole shares (`>= 0`, default `0`).
-- **Return value**: Read-only **Account** snapshot (`trader_id`, `available_cash_paise`, `reserved_cash_paise`, `available_shares`, `reserved_shares`). (Data model defined in Part 1.2.)
-- **Errors**: `InvalidOrderError` (invalid/duplicate `trader_id`, negative or non-integer balances).
+- **Return value**: Frozen `Account` snapshot (`trader_id`, `cash_paise`, `reserved_cash_paise`, `shares`, `reserved_shares`, plus derived `available_cash_paise` and `available_shares`).
+- **Errors**: `InvalidOrderError` (invalid/duplicate `trader_id` or non-integer balances), `InsufficientCashError` / `InsufficientSharesError` (negative balances).
 
-### `submit_limit_order(trader_id: str, side: Literal["BUY", "SELL"], price_paise: int, quantity: int, client_order_id: str)`
+### `submit_limit_order(trader_id: str, side: Side, price_paise: int, quantity: int, client_order_id: str) -> Order`
 - **Inputs**:
   - `trader_id`: Registered trader ID.
-  - `side`: `"BUY"` or `"SELL"`.
+  - `side`: `Side.BUY` or `Side.SELL`.
   - `price_paise`: Limit price in integer paise (`> 0`).
   - `quantity`: Whole-share quantity (`> 0`).
   - `client_order_id`: Non-empty string unique per trader for idempotent retries.
-- **Return value**: Read-only **Order** snapshot (`order_id`, `client_order_id`, `trader_id`, `side`, `price_paise`, `quantity`, `filled_quantity`, `remaining_quantity`, `status`, `created_seq`). (Data model defined in Part 1.2.)
-- **Errors**: `UnknownTraderError`, `InvalidOrderError`, `InsufficientCashError` (for `BUY`), `InsufficientSharesError` (for `SELL`), `SelfTradeError`.
+- **Return value**: Frozen `Order` snapshot (`order_id`, `client_order_id`, `trader_id`, `side`, `price_paise`, `quantity`, `remaining_quantity`, `status`, `sequence`, plus derived `filled_quantity`).
+- **Errors**: `UnknownTraderError`, `InvalidOrderError`, `InsufficientCashError` (for `Side.BUY`), `InsufficientSharesError` (for `Side.SELL`), `SelfTradeError`.
 
-### `cancel_order(trader_id: str, order_id: str)`
+### `cancel_order(trader_id: str, order_id: str) -> Order`
 - **Inputs**:
   - `trader_id`: Registered trader ID requesting cancellation.
   - `order_id`: Exchange-assigned order ID.
-- **Return value**: Read-only **Order** snapshot with updated `CANCELLED` status; any unfulfilled reserved cash or shares are released back to available balances.
+- **Return value**: Frozen `Order` snapshot with `OrderStatus.CANCELLED`; any unfulfilled reserved cash or shares are released back to available balances.
 - **Errors**: `UnknownTraderError`, `UnknownOrderError`, `InvalidOrderError` (order belongs to a different trader or is already filled/cancelled).
 
-### `get_order(order_id: str)`
+### `get_order(order_id: str) -> Order`
 - **Inputs**:
   - `order_id`: Exchange-assigned order ID.
-- **Return value**: Read-only **Order** snapshot.
+- **Return value**: Frozen `Order` snapshot.
 - **Errors**: `UnknownOrderError`.
 
-### `get_open_orders(trader_id: str)`
+### `get_open_orders(trader_id: str) -> tuple[Order, ...]`
 - **Inputs**:
   - `trader_id`: Registered trader ID.
-- **Return value**: Immutable `tuple` of read-only **Order** snapshots for all active (`OPEN` or `PARTIALLY_FILLED`) orders owned by `trader_id`.
+- **Return value**: Immutable `tuple` of frozen `Order` snapshots for all active (`OPEN` or `PARTIALLY_FILLED`) orders owned by `trader_id`.
 - **Errors**: `UnknownTraderError`.
 
-### `get_best_bid_ask()`
+### `get_best_bid_ask() -> tuple[Optional[int], Optional[int]]`
 - **Inputs**: None.
 - **Return value**: `tuple[Optional[int], Optional[int]]` containing `(best_bid_paise, best_ask_paise)`. Each element is an integer price in paise, or `None` if that side of the order book is empty.
 - **Errors**: None.
 
-### `get_depth(levels: int = 5)`
+### `get_depth(levels: int = 5) -> Any`
 - **Inputs**:
   - `levels`: Positive integer specifying how many price levels per side to include (default `5`).
-- **Return value**: Read-only **BookDepth** snapshot containing `bids` and `asks` tuples of `(price_paise, total_quantity)` levels ordered from best price outward. (Data model defined in Part 1.2.)
+- **Return value**: Read-only order book depth snapshot containing `bids` and `asks` levels `(price_paise, total_quantity)` ordered from best price outward.
 - **Errors**: `InvalidOrderError` (`levels <= 0` or non-integer).
 
-### `get_account(trader_id: str)`
+### `get_account(trader_id: str) -> Account`
 - **Inputs**:
   - `trader_id`: Registered trader ID.
-- **Return value**: Read-only **Account** snapshot showing `available_cash_paise`, `reserved_cash_paise`, `available_shares`, and `reserved_shares`.
+- **Return value**: Frozen `Account` snapshot showing total, reserved, and derived available cash (`paise`) and whole shares.
 - **Errors**: `UnknownTraderError`.
 
-### `get_trades(limit: Optional[int] = None)`
+### `get_trades(limit: Optional[int] = None) -> tuple[Trade, ...]`
 - **Inputs**:
   - `limit`: Optional positive integer limiting the result to the most recent `limit` trades.
-- **Return value**: Immutable `tuple` of read-only **Trade** snapshots (`trade_id`, `buy_order_id`, `sell_order_id`, `buyer_id`, `seller_id`, `price_paise`, `quantity`, `sequence`). (Data model defined in Part 1.2.)
+- **Return value**: Immutable `tuple` of frozen `Trade` snapshots (`trade_id`, `price_paise`, `quantity`, `buyer_id`, `seller_id`, `buy_order_id`, `sell_order_id`, `sequence`).
 - **Errors**: `InvalidOrderError` (`limit is not None` and `limit <= 0` or non-integer).
 
-### `subscribe_fills(trader_id: str, callback: Callable[[Any], None])`
+### `subscribe_fills(trader_id: str, callback: Callable[[Any], None]) -> None`
 - **Inputs**:
   - `trader_id`: Registered trader ID.
-  - `callback`: Python callable invoked with a read-only **Fill** notification whenever one of `trader_id`'s orders executes in a trade.
+  - `callback`: Python callable invoked with a read-only fill notification whenever one of `trader_id`'s orders executes in a trade.
 - **Return value**: `None`.
 - **Errors**: `UnknownTraderError`, `InvalidOrderError` (`callback` is not callable).
 
-### `poll_fills(trader_id: str)`
+### `poll_fills(trader_id: str) -> tuple[Any, ...]`
 - **Inputs**:
   - `trader_id`: Registered trader ID.
-- **Return value**: Immutable `tuple` of unread read-only **Fill** notifications (`trade_id`, `order_id`, `client_order_id`, `side`, `price_paise`, `quantity`, `remaining_quantity`, `role`) in chronological order, clearing the trader's unread queue.
+- **Return value**: Immutable `tuple` of unread read-only fill notifications in chronological order, clearing the trader's unread queue.
 - **Errors**: `UnknownTraderError`.

@@ -1,0 +1,33 @@
+"""Configuration for the Singularity data pipeline (paths, date range, request pacing)."""
+
+from datetime import date, timedelta
+from pathlib import Path
+
+DATA_DIR = Path(__file__).resolve().parent
+RAW_DIR = DATA_DIR / "raw"
+BHAVCOPY_DIR = RAW_DIR / "bhavcopy"
+STOCKS_DIR = RAW_DIR / "stocks"
+CORPORATE_ACTIONS_DIR = RAW_DIR / "corporate_actions"
+PROCESSED_DIR = DATA_DIR / "processed"
+
+TICKERS_FILE = DATA_DIR / "tickers.txt"
+DB_PATH = PROCESSED_DIR / "singularity.db"
+PRICES_CSV_PATH = PROCESSED_DIR / "prices.csv"
+FLAGS_CSV_PATH = PROCESSED_DIR / "flags.csv"
+
+LOOKBACK_DAYS = 365 * 5 + 2
+REQUEST_DELAY_SECONDS = 0.5
+ANOMALY_RETURN_THRESHOLD = 0.20
+STANDARD_COLUMNS = ["date", "ticker", "open", "high", "low", "close", "adj_close", "volume"]
+
+
+def default_date_range(today: date | None = None) -> tuple[date, date]:
+    """Return (start_date, end_date_exclusive) for a full 5-year historical build."""
+    ref = today or date.today()
+    return ref - timedelta(days=LOOKBACK_DAYS), ref + timedelta(days=1)
+
+
+def load_tickers(tickers_file: Path = TICKERS_FILE) -> list[str]:
+    """Read non-empty, non-comment NSE ticker symbols from tickers.txt."""
+    lines = tickers_file.read_text(encoding="utf-8").splitlines()
+    return [line.strip() for line in lines if line.strip() and not line.strip().startswith("#")]

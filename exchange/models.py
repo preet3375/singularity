@@ -218,3 +218,37 @@ class Account:
     def available_shares(self) -> int:
         """Unreserved whole shares available for new sell orders."""
         return self.shares - self.reserved_shares
+
+
+@dataclass(frozen=True)
+class Fill:
+    """Immutable fill notification delivered to a trader on execution."""
+
+    trade_id: str
+    order_id: str
+    client_order_id: str
+    trader_id: str
+    side: Side
+    price_paise: int
+    quantity: int
+    remaining_quantity: int
+    sequence: int
+    role: str
+
+    def __post_init__(self) -> None:
+        _require_non_empty_str(self.trade_id, "trade_id")
+        _require_non_empty_str(self.order_id, "order_id")
+        _require_non_empty_str(self.client_order_id, "client_order_id")
+        _require_non_empty_str(self.trader_id, "trader_id")
+        if not isinstance(self.side, Side):
+            raise InvalidOrderError(
+                f"side must be a Side enum member (got {self.side!r})"
+            )
+        _require_positive_int(self.price_paise, "price_paise")
+        _require_positive_int(self.quantity, "quantity")
+        _require_non_negative_int(self.remaining_quantity, "remaining_quantity")
+        _require_non_negative_int(self.sequence, "sequence")
+        if self.role not in {"MAKER", "TAKER"}:
+            raise InvalidOrderError(
+                f"role must be 'MAKER' or 'TAKER' (got {self.role!r})"
+            )

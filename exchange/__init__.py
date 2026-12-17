@@ -11,9 +11,11 @@ from exchange.errors import (
 )
 from exchange.interface import Exchange, FillCallback
 from exchange.models import Account, Order, OrderStatus, Side, Trade
+from exchange.order_book import BookDepth, OrderBook
 
 __all__ = [
     "Account",
+    "BookDepth",
     "Exchange",
     "ExchangeError",
     "FillCallback",
@@ -21,6 +23,7 @@ __all__ = [
     "InsufficientSharesError",
     "InvalidOrderError",
     "Order",
+    "OrderBook",
     "OrderStatus",
     "SelfTradeError",
     "Side",

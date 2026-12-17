@@ -13,8 +13,9 @@ Simulated stock exchange for **Singularity** (virtual money only). Provides a di
 
 ## Planned Parts
 - **Part 1.1 (Done)**: Package setup, domain exceptions (`errors.py`), and `Exchange` interface contract (`interface.py`).
-- **Part 1.2 (Current)**: Frozen, validated data models (`models.py`): `Side`, `OrderStatus`, `Order`, `Trade`, `Account`.
-- **Part 1.3+**: Order book (price-time priority), matching engine, order management, and full validation suite.
+- **Part 1.2 (Done)**: Frozen, validated data models (`models.py`): `Side`, `OrderStatus`, `Order`, `Trade`, `Account`.
+- **Part 1.3 (Current)**: Single-stock `OrderBook` (`order_book.py`) with price-time priority, lazy cancellation, quantity reduction, and `BookDepth`.
+- **Part 1.4+**: Matching engine, account reservations/settlement, `Exchange` implementation, and full validation suite.
 
 ---
 
@@ -84,10 +85,10 @@ All exceptions inherit from `ExchangeError`:
 - **Return value**: `tuple[Optional[int], Optional[int]]` containing `(best_bid_paise, best_ask_paise)`. Each element is an integer price in paise, or `None` if that side of the order book is empty.
 - **Errors**: None.
 
-### `get_depth(levels: int = 5) -> Any`
+### `get_depth(levels: int = 5) -> BookDepth`
 - **Inputs**:
   - `levels`: Positive integer specifying how many price levels per side to include (default `5`).
-- **Return value**: Read-only order book depth snapshot containing `bids` and `asks` levels `(price_paise, total_quantity)` ordered from best price outward.
+- **Return value**: Frozen `BookDepth(bids, asks)` named tuple containing `(price_paise, total_quantity)` pairs ordered from best price outward.
 - **Errors**: `InvalidOrderError` (`levels <= 0` or non-integer).
 
 ### `get_account(trader_id: str) -> Account`

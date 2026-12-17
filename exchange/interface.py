@@ -11,6 +11,7 @@ Architecture notes:
 from typing import Any, Callable, Optional
 
 from exchange.models import Account, Order, Side, Trade
+from exchange.order_book import BookDepth
 
 FillCallback = Callable[[Any], None]
 
@@ -144,15 +145,15 @@ class Exchange:
         """
         raise NotImplementedError
 
-    def get_depth(self, levels: int = 5) -> Any:
+    def get_depth(self, levels: int = 5) -> BookDepth:
         """Return aggregated order book depth up to ``levels`` price levels per side.
 
         Args:
             levels: Maximum number of price levels to return per side (> 0).
 
         Returns:
-            A read-only order book depth snapshot containing bid and ask levels
-            ordered from best price outward.
+            A read-only ``BookDepth`` snapshot containing ``bids`` and ``asks``
+            tuples of ``(price_paise, total_quantity)`` ordered from best price outward.
 
         Raises:
             InvalidOrderError: If ``levels`` is not a positive integer.

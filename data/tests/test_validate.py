@@ -26,7 +26,11 @@ def test_flag_anomalies_and_validate_report(tmp_path: Path) -> None:
     flags_csv = tmp_path / "flags.csv"
     report = validate_prices(df, flags_path=flags_csv)
     assert flags_csv.exists()
+    written_flags = pd.read_csv(flags_csv)
+    assert list(written_flags.columns) == ["date", "ticker", "check", "detail"]
+    assert set(written_flags["check"]) == {"missing_trading_days", "move_beyond_20pct"}
     assert report["stocks"] == 1
     assert report["rows"] == 3
     assert report["flagged_moves"] == 1
     assert report["large_gaps"] == 1
+    assert report["total_flags"] == 2

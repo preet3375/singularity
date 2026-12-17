@@ -1,0 +1,3 @@
+# Map each component folder to its validator (not its builder).
+# Replace placeholder handles with actual GitHub usernames.
+/data/ @validator-of-data

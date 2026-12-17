@@ -18,6 +18,7 @@ FLAGS_CSV_PATH = PROCESSED_DIR / "flags.csv"
 LOOKBACK_DAYS = 365 * 5 + 2
 REQUEST_DELAY_SECONDS = 0.5
 ANOMALY_RETURN_THRESHOLD = 0.20
+CONTRACT_1_COLUMNS = ["date", "ticker", "open", "high", "low", "close", "volume"]
 STANDARD_COLUMNS = ["date", "ticker", "open", "high", "low", "close", "adj_close", "volume"]
 
 

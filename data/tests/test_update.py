@@ -42,7 +42,9 @@ def test_update_is_idempotent_and_handles_holidays(tmp_path: Path) -> None:
     )
     assert r2["rows"] == 2
     assert len(load_prices(db_path)) == 2
-    assert len(pd.read_csv(csv_path)) == 2
+    exported = pd.read_csv(csv_path)
+    assert len(exported) == 2
+    assert list(exported.columns) == ["date", "ticker", "open", "high", "low", "close", "volume"]
 
     # Third run on a market holiday (empty DataFrame): must not crash
     r3 = update(

@@ -1,8 +1,73 @@
-date,ticker,open,high,low,close,adj_close,volume,ret
-2023-02-01,ADANIENT,2995.0,3010.75,1941.199951171875,2135.35009765625,2131.4716796875,13525314.0,-0.28196974754484283
-2023-02-02,ADANIENT,2348.85009765625,2348.85009765625,1494.75,1565.25,1562.4072265625,34474080.0,-0.26698202710739993
-2023-02-08,ADANIENT,1869.8499755859375,2222.14990234375,1840.8499755859375,2164.25,2160.3193359375,19173006.0,0.20039383156104162
-2024-11-21,ADANIENT,2539.35009765625,2539.35009765625,2155.050048828125,2183.64990234375,2181.592529296875,21796668.0,-0.22606772910021267
-2024-06-04,ADANIPORTS,1558.0,1558.0,1188.0,1248.949951171875,1232.399169921875,52109624.0,-0.21149658153791562
-2025-03-11,INDUSINDBK,810.4500122070312,810.4500122070312,649.0,655.9500122070312,654.8892822265625,101075220.0,-0.27157133569457936
-2026-04-30,VEDL,289.5,292.0,268.70001220703125,271.54998779296875,266.25250244140625,73870853.0,-0.6489788051152765
+date,ticker,check,detail
+2023-02-01,ADANIENT,move_beyond_20pct,daily return -28.20%; verify corporate action
+2023-02-02,ADANIENT,move_beyond_20pct,daily return -26.70%; verify corporate action
+2023-02-08,ADANIENT,move_beyond_20pct,daily return +20.04%; verify corporate action
+2024-06-04,ADANIPORTS,move_beyond_20pct,daily return -21.15%; verify corporate action
+2024-11-21,ADANIENT,move_beyond_20pct,daily return -22.61%; verify corporate action
+2025-02-01,ADANIENT,not_a_weekday,weekend trading date (check special session e.g. Muhurat)
+2025-02-01,ADANIPORTS,not_a_weekday,weekend trading date (check special session e.g. Muhurat)
+2025-02-01,AMBUJACEM,not_a_weekday,weekend trading date (check special session e.g. Muhurat)
+2025-02-01,APOLLOHOSP,not_a_weekday,weekend trading date (check special session e.g. Muhurat)
+2025-02-01,ASIANPAINT,not_a_weekday,weekend trading date (check special session e.g. Muhurat)
+2025-02-01,AXISBANK,not_a_weekday,weekend trading date (check special session e.g. Muhurat)
+2025-02-01,BAJAJ-AUTO,not_a_weekday,weekend trading date (check special session e.g. Muhurat)
+2025-02-01,BAJAJFINSV,not_a_weekday,weekend trading date (check special session e.g. Muhurat)
+2025-02-01,BAJFINANCE,not_a_weekday,weekend trading date (check special session e.g. Muhurat)
+2025-02-01,BANKBARODA,not_a_weekday,weekend trading date (check special session e.g. Muhurat)
+2025-02-01,BERGEPAINT,not_a_weekday,weekend trading date (check special session e.g. Muhurat)
+2025-02-01,BHARTIARTL,not_a_weekday,weekend trading date (check special session e.g. Muhurat)
+2025-02-01,BPCL,not_a_weekday,weekend trading date (check special session e.g. Muhurat)
+2025-02-01,BRITANNIA,not_a_weekday,weekend trading date (check special session e.g. Muhurat)
+2025-02-01,CIPLA,not_a_weekday,weekend trading date (check special session e.g. Muhurat)
+2025-02-01,COALINDIA,not_a_weekday,weekend trading date (check special session e.g. Muhurat)
+2025-02-01,COLPAL,not_a_weekday,weekend trading date (check special session e.g. Muhurat)
+2025-02-01,DABUR,not_a_weekday,weekend trading date (check special session e.g. Muhurat)
+2025-02-01,DIVISLAB,not_a_weekday,weekend trading date (check special session e.g. Muhurat)
+2025-02-01,DLF,not_a_weekday,weekend trading date (check special session e.g. Muhurat)
+2025-02-01,DRREDDY,not_a_weekday,weekend trading date (check special session e.g. Muhurat)
+2025-02-01,EICHERMOT,not_a_weekday,weekend trading date (check special session e.g. Muhurat)
+2025-02-01,GAIL,not_a_weekday,weekend trading date (check special session e.g. Muhurat)
+2025-02-01,GODREJCP,not_a_weekday,weekend trading date (check special session e.g. Muhurat)
+2025-02-01,GRASIM,not_a_weekday,weekend trading date (check special session e.g. Muhurat)
+2025-02-01,HAVELLS,not_a_weekday,weekend trading date (check special session e.g. Muhurat)
+2025-02-01,HCLTECH,not_a_weekday,weekend trading date (check special session e.g. Muhurat)
+2025-02-01,HDFCBANK,not_a_weekday,weekend trading date (check special session e.g. Muhurat)
+2025-02-01,HDFCLIFE,not_a_weekday,weekend trading date (check special session e.g. Muhurat)
+2025-02-01,HEROMOTOCO,not_a_weekday,weekend trading date (check special session e.g. Muhurat)
+2025-02-01,HINDALCO,not_a_weekday,weekend trading date (check special session e.g. Muhurat)
+2025-02-01,HINDUNILVR,not_a_weekday,weekend trading date (check special session e.g. Muhurat)
+2025-02-01,ICICIBANK,not_a_weekday,weekend trading date (check special session e.g. Muhurat)
+2025-02-01,INDUSINDBK,not_a_weekday,weekend trading date (check special session e.g. Muhurat)
+2025-02-01,INFY,not_a_weekday,weekend trading date (check special session e.g. Muhurat)
+2025-02-01,IOC,not_a_weekday,weekend trading date (check special session e.g. Muhurat)
+2025-02-01,ITC,not_a_weekday,weekend trading date (check special session e.g. Muhurat)
+2025-02-01,JSWSTEEL,not_a_weekday,weekend trading date (check special session e.g. Muhurat)
+2025-02-01,KOTAKBANK,not_a_weekday,weekend trading date (check special session e.g. Muhurat)
+2025-02-01,LT,not_a_weekday,weekend trading date (check special session e.g. Muhurat)
+2025-02-01,M&M,not_a_weekday,weekend trading date (check special session e.g. Muhurat)
+2025-02-01,MARICO,not_a_weekday,weekend trading date (check special session e.g. Muhurat)
+2025-02-01,MARUTI,not_a_weekday,weekend trading date (check special session e.g. Muhurat)
+2025-02-01,MUTHOOTFIN,not_a_weekday,weekend trading date (check special session e.g. Muhurat)
+2025-02-01,NESTLEIND,not_a_weekday,weekend trading date (check special session e.g. Muhurat)
+2025-02-01,NTPC,not_a_weekday,weekend trading date (check special session e.g. Muhurat)
+2025-02-01,ONGC,not_a_weekday,weekend trading date (check special session e.g. Muhurat)
+2025-02-01,PIDILITIND,not_a_weekday,weekend trading date (check special session e.g. Muhurat)
+2025-02-01,PNB,not_a_weekday,weekend trading date (check special session e.g. Muhurat)
+2025-02-01,POWERGRID,not_a_weekday,weekend trading date (check special session e.g. Muhurat)
+2025-02-01,RELIANCE,not_a_weekday,weekend trading date (check special session e.g. Muhurat)
+2025-02-01,SBILIFE,not_a_weekday,weekend trading date (check special session e.g. Muhurat)
+2025-02-01,SBIN,not_a_weekday,weekend trading date (check special session e.g. Muhurat)
+2025-02-01,SHREECEM,not_a_weekday,weekend trading date (check special session e.g. Muhurat)
+2025-02-01,SIEMENS,not_a_weekday,weekend trading date (check special session e.g. Muhurat)
+2025-02-01,SUNPHARMA,not_a_weekday,weekend trading date (check special session e.g. Muhurat)
+2025-02-01,TATACONSUM,not_a_weekday,weekend trading date (check special session e.g. Muhurat)
+2025-02-01,TATASTEEL,not_a_weekday,weekend trading date (check special session e.g. Muhurat)
+2025-02-01,TCS,not_a_weekday,weekend trading date (check special session e.g. Muhurat)
+2025-02-01,TECHM,not_a_weekday,weekend trading date (check special session e.g. Muhurat)
+2025-02-01,TITAN,not_a_weekday,weekend trading date (check special session e.g. Muhurat)
+2025-02-01,ULTRACEMCO,not_a_weekday,weekend trading date (check special session e.g. Muhurat)
+2025-02-01,UPL,not_a_weekday,weekend trading date (check special session e.g. Muhurat)
+2025-02-01,VEDL,not_a_weekday,weekend trading date (check special session e.g. Muhurat)
+2025-02-01,WIPRO,not_a_weekday,weekend trading date (check special session e.g. Muhurat)
+2025-03-11,INDUSINDBK,move_beyond_20pct,daily return -27.16%; verify corporate action
+2026-04-30,VEDL,move_beyond_20pct,daily return -64.90%; verify corporate action

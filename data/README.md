@@ -25,12 +25,17 @@ pytest data/tests
 ```
 
 ## Data Format
-Standardized `prices.csv` columns:
-`Date, Ticker, Open, High, Low, Close, Volume`
+Standardized `prices.csv` Contract 1 columns:
+`date, ticker, open, high, low, close, volume` (ISO `YYYY-MM-DD` dates, decimal prices, integer `volume`).
 
-## Data Sources
-- Primary: NSE historical data / daily bhavcopy & corporate actions
-- Secondary verification: `yfinance`
+`singularity.db` also retains `adj_close` alongside `close` for internal corporate-action verification.
 
-## Known Issues
-- To be documented as pipeline stages are implemented.
+## Universe & Sources
+- **Universe (`tickers.txt`):** 65 NSE symbols across large-, mid-, and small-cap stocks over a 5-year lookback window (`LOOKBACK_DAYS = 365 * 5 + 2`).
+- **Primary source:** `yfinance` (`auto_adjust=False`) downloaded on `2026-12-16` into `data/raw/stocks/`.
+- **Secondary / Official NSE directories:** `data/raw/bhavcopy/` and `data/raw/corporate_actions/` for NSE bhavcopy and corporate-action cross-checks.
+- **Reason:** `yfinance` provides fast, reproducible 5-year OHLCV history across all 65 tickers while `auto_adjust=False` preserves raw OHLC prices alongside `adj_close`.
+
+## Known Issues & Sanity Checks
+- `validate.py` runs OHLC bounds, non-positive price, negative volume, duplicate `(date, ticker)`, weekend date, missing trading day (`> 7` calendar days), and `±20%` daily move checks, logging every flag to `processed/flags.csv` (`date, ticker, check, detail`).
+- `2026-04-30, VEDL` shows a `-64.90%` daily move in `flags.csv` (verify corporate action / demerger before strategy use).

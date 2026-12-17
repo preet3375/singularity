@@ -15,7 +15,7 @@ Design:
 from collections import deque
 from dataclasses import replace
 import heapq
-from typing import NamedTuple, Optional
+from typing import Iterator, NamedTuple, Optional
 
 from exchange.errors import InvalidOrderError, UnknownOrderError
 from exchange.models import Order, OrderStatus, Side
@@ -122,11 +122,38 @@ class OrderBook:
 
         return updated
 
+    def has_order(self, order_id: str) -> bool:
+        """Return True if ``order_id`` has ever been added to this book."""
+        return isinstance(order_id, str) and order_id in self._orders
+
     def get_order(self, order_id: str) -> Order:
         """Return the latest frozen Order snapshot for ``order_id``."""
         if not isinstance(order_id, str) or order_id not in self._orders:
             raise UnknownOrderError(f"Unknown order_id: {order_id!r}")
         return self._orders[order_id]
+
+    def iter_priority_orders(self, side: Side) -> Iterator[Order]:
+        """Yield active orders on ``side`` in price-time priority without mutating."""
+        if not isinstance(side, Side):
+            raise InvalidOrderError(f"side must be a Side enum member (got {side!r})")
+
+        levels = self._bid_levels if side is Side.BUY else self._ask_levels
+        level_qty = self._bid_level_qty if side is Side.BUY else self._ask_level_qty
+        prices = sorted(level_qty.keys(), reverse=(side is Side.BUY))
+
+        for price in prices:
+            for order_id in levels.get(price, ()):
+                order = self._orders[order_id]
+                if order.status in _ACTIVE_STATUSES:
+                    yield order
+
+    def all_open_orders(self) -> tuple[Order, ...]:
+        """Return all currently active (OPEN or PARTIALLY_FILLED) orders."""
+        return tuple(
+            order
+            for order in self._orders.values()
+            if order.status in _ACTIVE_STATUSES
+        )
 
     def best_bid(self) -> Optional[int]:
         """Return the highest active bid price in paise, or None if no bids."""

@@ -1,12 +1,14 @@
-"""Interactive terminal demo for Phase 1, Part 1.3 limit order book.
+"""Interactive terminal demo for Phase 1, Part 1.4 matching and settlement.
 
-Lets you add buy/sell orders with your own price and quantity, cancel an order
-by ID, inspect the order book depth and best bid/ask, or validate an Account.
-Note: orders rest in the book and do not match yet in Part 1.3.
+Lets you configure two or more traders with starting cash and shares, submit
+BUY/SELL limit orders, cancel orders, and inspect trades, book depth, and
+balances after every action.
 """
 
-from exchange.errors import ExchangeError
-from exchange.models import Account, Order, OrderStatus, Side
+from exchange.accounts import release_for_order, reserve_for_order
+from exchange.errors import ExchangeError, UnknownTraderError
+from exchange.matching import MatchingEngine
+from exchange.models import Account, Order, OrderStatus, Side, Trade
 from exchange.order_book import OrderBook
 
 
@@ -24,16 +26,19 @@ def _parse_number(raw: str) -> object:
             return text
 
 
-def _print_book(book: OrderBook) -> None:
+def _print_state(
+    book: OrderBook,
+    accounts: dict[str, Account],
+    trades: list[Trade],
+) -> None:
     best_bid, best_ask = book.best_bid_ask()
     depth = book.get_depth(levels=10)
 
-    print("\n--- Order Book (no matching yet) ---")
-    print(f"Best Bid: {best_bid if best_bid is not None else 'None'} paise")
-    print(f"Best Ask: {best_ask if best_ask is not None else 'None'} paise")
-    if best_bid is not None and best_ask is not None and best_bid >= best_ask:
-        print("(Note: bid >= ask, but matching is not built until Part 1.4.)")
-
+    print("\n--- Order Book ---")
+    print(
+        f"Best Bid: {best_bid if best_bid is not None else 'None'} paise | "
+        f"Best Ask: {best_ask if best_ask is not None else 'None'} paise"
+    )
     print("Asks (lowest first):")
     if depth.asks:
         for price, qty in depth.asks:
@@ -48,13 +53,60 @@ def _print_book(book: OrderBook) -> None:
     else:
         print("  <empty>")
 
+    print("\n--- Trader Balances ---")
+    for acct in accounts.values():
+        print(
+            f"  {acct.trader_id:<10} | "
+            f"cash={acct.cash_paise} (avail={acct.available_cash_paise}, res={acct.reserved_cash_paise}) | "
+            f"shares={acct.shares} (avail={acct.available_shares}, res={acct.reserved_shares})"
+        )
 
-def _add_order(book: OrderBook, side: Side, seq: int) -> bool:
-    trader_id = input("Trader ID (e.g. bot_1) [bot_1]: ").strip() or "bot_1"
+    if trades:
+        print("\n--- Recent Trades (last 5) ---")
+        for t in trades[-5:]:
+            print(
+                f"  {t.trade_id}: {t.quantity} shares @ {t.price_paise} paise "
+                f"({t.buyer_id} bought from {t.seller_id})"
+            )
+
+
+def _register_trader(accounts: dict[str, Account], default_name: str = "") -> None:
+    prompt = (
+        f"Trader ID [{default_name}]: " if default_name else "Trader ID (e.g. carol): "
+    )
+    trader_id = input(prompt).strip() or default_name
+    if trader_id in accounts:
+        print(f"Trader {trader_id!r} already exists.")
+        return
+
+    cash = _parse_number(input(f"Starting cash in paise for {trader_id} (e.g. 100000): "))
+    shares = _parse_number(input(f"Starting whole shares for {trader_id} (e.g. 10): "))
+    acct = Account(
+        trader_id=trader_id,
+        cash_paise=cash,  # type: ignore[arg-type]
+        shares=shares,  # type: ignore[arg-type]
+    )
+    accounts[trader_id] = acct
+    print(f"Registered {acct.trader_id}: {acct.cash_paise} paise, {acct.shares} shares.")
+
+
+def _place_order(
+    book: OrderBook,
+    engine: MatchingEngine,
+    accounts: dict[str, Account],
+    all_trades: list[Trade],
+    side: Side,
+    seq: int,
+) -> bool:
+    trader_id = input("Trader ID: ").strip()
+    if trader_id not in accounts:
+        raise UnknownTraderError(f"Unknown trader_id: {trader_id!r}")
+
     price = _parse_number(input("Limit price in paise (e.g. 10500): "))
     qty = _parse_number(input("Quantity in whole shares (e.g. 5): "))
-    order_id = f"ord-{seq}"
 
+    prev_account = accounts[trader_id]
+    order_id = f"ord-{seq}"
     order = Order(
         order_id=order_id,
         client_order_id=f"cid-{seq}",
@@ -66,62 +118,66 @@ def _add_order(book: OrderBook, side: Side, seq: int) -> bool:
         status=OrderStatus.OPEN,
         sequence=seq,
     )
-    book.add_order(order)
+
+    accounts[trader_id] = reserve_for_order(prev_account, side, order.price_paise, order.quantity)
+    try:
+        result = engine.match(order, accounts)
+    except ExchangeError:
+        accounts[trader_id] = prev_account
+        raise
+
+    all_trades.extend(result.trades)
     print(
-        f"\nAdded {order.side} order {order.order_id}: "
-        f"{order.quantity} shares @ {order.price_paise} paise (seq {order.sequence})"
+        f"\nOrder {result.order.order_id} ({result.order.side} {result.order.quantity} @ "
+        f"{result.order.price_paise} paise) -> status={result.order.status}, "
+        f"remaining={result.order.remaining_quantity}, trades={len(result.trades)}"
     )
-    _print_book(book)
+    for t in result.trades:
+        print(
+            f"  TRADE {t.trade_id}: {t.quantity} shares @ {t.price_paise} paise "
+            f"(buyer={t.buyer_id}, seller={t.seller_id})"
+        )
+    _print_state(book, accounts, all_trades)
     return True
 
 
-def _cancel_order(book: OrderBook) -> None:
+def _cancel_order(
+    book: OrderBook,
+    accounts: dict[str, Account],
+    all_trades: list[Trade],
+) -> None:
     order_id = input("Order ID to cancel (e.g. ord-1): ").strip()
     cancelled = book.cancel_order(order_id)
-    print(
-        f"\nCancelled {cancelled.order_id} ({cancelled.side} @ {cancelled.price_paise} paise)"
+    accounts[cancelled.trader_id] = release_for_order(
+        accounts[cancelled.trader_id], cancelled
     )
-    _print_book(book)
-
-
-def _create_account() -> None:
-    trader_id = input("Trader ID (e.g. bot_1): ")
-    cash = _parse_number(input("Total cash in paise (e.g. 100000): "))
-    reserved_cash = _parse_number(input("Reserved cash in paise (e.g. 0): "))
-    shares = _parse_number(input("Total whole shares (e.g. 10): "))
-    reserved_shares = _parse_number(input("Reserved whole shares (e.g. 0): "))
-
-    account = Account(
-        trader_id=trader_id,
-        cash_paise=cash,  # type: ignore[arg-type]
-        reserved_cash_paise=reserved_cash,  # type: ignore[arg-type]
-        shares=shares,  # type: ignore[arg-type]
-        reserved_shares=reserved_shares,  # type: ignore[arg-type]
-    )
-    print("\nAccount created (frozen):")
-    print(f"  Trader:          {account.trader_id}")
-    print(
-        f"  Cash (paise):    {account.cash_paise} "
-        f"(reserved: {account.reserved_cash_paise}, available: {account.available_cash_paise})"
-    )
-    print(
-        f"  Shares:          {account.shares} "
-        f"(reserved: {account.reserved_shares}, available: {account.available_shares})"
-    )
+    print(f"\nCancelled {cancelled.order_id} for {cancelled.trader_id}.")
+    _print_state(book, accounts, all_trades)
 
 
 def main() -> None:
-    print("Singularity Order Book Demo (Part 1.3 — orders do not match yet)")
+    print("Singularity Matching & Settlement Demo (Part 1.4)")
     book = OrderBook()
-    seq = 1
+    engine = MatchingEngine(book)
+    accounts: dict[str, Account] = {}
+    all_trades: list[Trade] = []
 
+    print("\nSet up at least two traders first:")
+    for default_name in ("alice", "bob"):
+        while default_name not in accounts:
+            try:
+                _register_trader(accounts, default_name=default_name)
+            except ExchangeError as exc:
+                print(f"Error [{type(exc).__name__}]: {exc}")
+
+    seq = 1
     while True:
         print("\nMenu:")
-        print("  1) Add BUY order")
-        print("  2) Add SELL order")
+        print("  1) Place BUY order")
+        print("  2) Place SELL order")
         print("  3) Cancel order by ID")
-        print("  4) Show order book & best bid/ask")
-        print("  5) Create/validate Account")
+        print("  4) Add another trader")
+        print("  5) Show book, balances & trades")
         print("  6) Exit")
         choice = input("Choose [1-6]: ").strip()
 
@@ -133,16 +189,20 @@ def main() -> None:
             continue
 
         try:
-            if choice == "1" and _add_order(book, Side.BUY, seq):
+            if choice == "1" and _place_order(
+                book, engine, accounts, all_trades, Side.BUY, seq
+            ):
                 seq += 1
-            elif choice == "2" and _add_order(book, Side.SELL, seq):
+            elif choice == "2" and _place_order(
+                book, engine, accounts, all_trades, Side.SELL, seq
+            ):
                 seq += 1
             elif choice == "3":
-                _cancel_order(book)
+                _cancel_order(book, accounts, all_trades)
             elif choice == "4":
-                _print_book(book)
+                _register_trader(accounts)
             elif choice == "5":
-                _create_account()
+                _print_state(book, accounts, all_trades)
         except ExchangeError as exc:
             print(f"\nError [{type(exc).__name__}]: {exc}")
 

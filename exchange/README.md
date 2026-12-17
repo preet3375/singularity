@@ -14,8 +14,9 @@ Simulated stock exchange for **Singularity** (virtual money only). Provides a di
 ## Planned Parts
 - **Part 1.1 (Done)**: Package setup, domain exceptions (`errors.py`), and `Exchange` interface contract (`interface.py`).
 - **Part 1.2 (Done)**: Frozen, validated data models (`models.py`): `Side`, `OrderStatus`, `Order`, `Trade`, `Account`.
-- **Part 1.3 (Current)**: Single-stock `OrderBook` (`order_book.py`) with price-time priority, lazy cancellation, quantity reduction, and `BookDepth`.
-- **Part 1.4+**: Matching engine, account reservations/settlement, `Exchange` implementation, and full validation suite.
+- **Part 1.3 (Done)**: Single-stock `OrderBook` (`order_book.py`) with price-time priority, lazy cancellation, quantity reduction, and `BookDepth`.
+- **Part 1.4 (Current)**: Account balance functions (`accounts.py`: reserve, release, settle) and `MatchingEngine` (`matching.py`) with price-time matching, price improvement refunds, and atomic self-trade rejection.
+- **Part 1.5+**: Full `Exchange` implementation wiring accounts, matching, order management, idempotency, and fill notifications.
 
 ---
 

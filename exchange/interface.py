@@ -16,7 +16,12 @@ import threading
 from typing import Callable, Optional
 
 from exchange.accounts import release_for_order, reserve_for_order
-from exchange.errors import ExchangeError, InvalidOrderError, UnknownTraderError
+from exchange.errors import (
+    ExchangeError,
+    InvalidOrderError,
+    UnknownOrderError,
+    UnknownTraderError,
+)
 from exchange.matching import MatchingEngine
 from exchange.models import Account, Fill, Order, OrderStatus, Side, Trade
 from exchange.order_book import BookDepth, OrderBook
@@ -44,6 +49,7 @@ class Exchange:
         self._book = OrderBook()
         self._engine = MatchingEngine(self._book, sequence_fn=self._next_sequence)
         self._accounts: dict[str, Account] = {}
+        self._filled_orders: dict[str, Order] = {}
         self._client_orders: dict[tuple[str, str], tuple[tuple[Side, int, int], str]] = {}
         self._trades: list[Trade] = []
         self._fill_callbacks: dict[str, list[FillCallback]] = {}
@@ -57,6 +63,13 @@ class Exchange:
         if not isinstance(trader_id, str) or trader_id not in self._accounts:
             raise UnknownTraderError(f"Unknown trader_id: {trader_id!r}")
         return self._accounts[trader_id]
+
+    def _get_order_unlocked(self, order_id: str) -> Order:
+        if self._book.has_order(order_id):
+            return self._book.get_order(order_id)
+        if isinstance(order_id, str) and order_id in self._filled_orders:
+            return self._filled_orders[order_id]
+        raise UnknownOrderError(f"Unknown order_id: {order_id!r}")
 
     def register_trader(
         self,
@@ -149,7 +162,7 @@ class Exchange:
                         f"client_order_id {client_order_id!r} already used by "
                         f"{trader_id!r} with different parameters"
                     )
-                return self._book.get_order(orig_order_id)
+                return self._get_order_unlocked(orig_order_id)
 
             reserved_account = reserve_for_order(
                 prev_account, side, price_paise, quantity
@@ -183,6 +196,8 @@ class Exchange:
                 raise
 
             self._client_orders[idem_key] = (spec, result.order.order_id)
+            if not self._book.has_order(result.order.order_id):
+                self._filled_orders[result.order.order_id] = result.order
             if result.trades:
                 self._trades.extend(result.trades)
                 pending_notifications = self._build_fill_notifications(
@@ -254,10 +269,14 @@ class Exchange:
         """Cancel an open or partially filled order and release reserved funds/shares."""
         with self._lock:
             acct = self._require_trader(trader_id)
-            order = self._book.get_order(order_id)
+            order = self._get_order_unlocked(order_id)
             if order.trader_id != trader_id:
                 raise InvalidOrderError(
                     f"Trader {trader_id!r} does not own order {order_id!r}"
+                )
+            if not self._book.has_order(order_id):
+                raise InvalidOrderError(
+                    f"Cannot cancel order {order_id!r} with status {order.status}"
                 )
             cancelled = self._book.cancel_order(order_id)
             self._accounts[trader_id] = release_for_order(acct, cancelled)
@@ -266,7 +285,7 @@ class Exchange:
     def get_order(self, order_id: str) -> Order:
         """Fetch a frozen snapshot of a single order by exchange order ID."""
         with self._lock:
-            return self._book.get_order(order_id)
+            return self._get_order_unlocked(order_id)
 
     def get_open_orders(self, trader_id: str) -> tuple[Order, ...]:
         """List all currently open or partially filled orders for a trader."""

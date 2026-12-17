@@ -15,8 +15,8 @@ Simulated stock exchange for **Singularity** (virtual money only). Provides a di
 - **Part 1.1 (Done)**: Package setup, domain exceptions (`errors.py`), and `Exchange` interface contract (`interface.py`).
 - **Part 1.2 (Done)**: Frozen, validated data models (`models.py`): `Side`, `OrderStatus`, `Order`, `Trade`, `Account`.
 - **Part 1.3 (Done)**: Single-stock `OrderBook` (`order_book.py`) with price-time priority, lazy cancellation, quantity reduction, and `BookDepth`.
-- **Part 1.4 (Current)**: Account balance functions (`accounts.py`: reserve, release, settle) and `MatchingEngine` (`matching.py`) with price-time matching, price improvement refunds, and atomic self-trade rejection.
-- **Part 1.5+**: Full `Exchange` implementation wiring accounts, matching, order management, idempotency, and fill notifications.
+- **Part 1.4 (Done)**: Account balance functions (`accounts.py`: reserve, release, settle) and `MatchingEngine` (`matching.py`) with price-time matching, price improvement refunds, and atomic self-trade rejection.
+- **Part 1.5 (Current)**: Complete `Exchange` implementation (`interface.py`) coordinating accounts, `OrderBook`, `MatchingEngine`, `client_order_id` idempotency, lock serialization, and push/pull `Fill` notifications.
 
 ---
 
@@ -28,6 +28,7 @@ All models are frozen dataclasses (`@dataclass(frozen=True)`) and raise domain e
 - **`Order`**: `order_id`, `client_order_id`, `trader_id`, `side`, `price_paise` (`> 0`), `quantity` (`> 0`), `remaining_quantity` (`0..quantity`), `status` (consistent with `remaining_quantity`), `sequence` (`>= 0`), plus derived `filled_quantity` (`quantity - remaining_quantity`).
 - **`Trade`**: `trade_id`, `price_paise` (`> 0`), `quantity` (`> 0`), `buyer_id`, `seller_id` (must differ from `buyer_id`), `buy_order_id`, `sell_order_id` (must differ from `buy_order_id`), `sequence` (`>= 0`).
 - **`Account`**: `trader_id`, `cash_paise` (`>= 0`), `reserved_cash_paise` (`0..cash_paise`), `shares` (`>= 0`), `reserved_shares` (`0..shares`), plus derived `available_cash_paise` and `available_shares`.
+- **`Fill`**: `trade_id`, `order_id`, `client_order_id`, `trader_id`, `side`, `price_paise`, `quantity`, `remaining_quantity`, `sequence`, `role` (`"MAKER"` or `"TAKER"`).
 
 ---
 
@@ -104,15 +105,15 @@ All exceptions inherit from `ExchangeError`:
 - **Return value**: Immutable `tuple` of frozen `Trade` snapshots (`trade_id`, `price_paise`, `quantity`, `buyer_id`, `seller_id`, `buy_order_id`, `sell_order_id`, `sequence`).
 - **Errors**: `InvalidOrderError` (`limit is not None` and `limit <= 0` or non-integer).
 
-### `subscribe_fills(trader_id: str, callback: Callable[[Any], None]) -> None`
+### `subscribe_fills(trader_id: str, callback: Callable[[Fill], None]) -> None`
 - **Inputs**:
   - `trader_id`: Registered trader ID.
-  - `callback`: Python callable invoked with a read-only fill notification whenever one of `trader_id`'s orders executes in a trade.
+  - `callback`: Python callable invoked with a frozen `Fill` notification after the triggering order completes processing (outside the exchange lock; exceptions are caught so state stays intact).
 - **Return value**: `None`.
 - **Errors**: `UnknownTraderError`, `InvalidOrderError` (`callback` is not callable).
 
-### `poll_fills(trader_id: str) -> tuple[Any, ...]`
+### `poll_fills(trader_id: str) -> tuple[Fill, ...]`
 - **Inputs**:
   - `trader_id`: Registered trader ID.
-- **Return value**: Immutable `tuple` of unread read-only fill notifications in chronological order, clearing the trader's unread queue.
+- **Return value**: Immutable `tuple` of unread frozen `Fill` notifications in execution order, clearing the trader's unread queue.
 - **Errors**: `UnknownTraderError`.

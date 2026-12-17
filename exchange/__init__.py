@@ -20,7 +20,7 @@ from exchange.errors import (
 )
 from exchange.interface import Exchange, FillCallback
 from exchange.matching import MatchingEngine, MatchResult
-from exchange.models import Account, Order, OrderStatus, Side, Trade
+from exchange.models import Account, Fill, Order, OrderStatus, Side, Trade
 from exchange.order_book import BookDepth, OrderBook
 
 __all__ = [
@@ -28,6 +28,7 @@ __all__ = [
     "BookDepth",
     "Exchange",
     "ExchangeError",
+    "Fill",
     "FillCallback",
     "InsufficientCashError",
     "InsufficientSharesError",

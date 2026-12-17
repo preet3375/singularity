@@ -1,4 +1,4 @@
-"""Public Python interface contract for the Singularity simulated exchange.
+"""Public Python interface for the Singularity simulated stock exchange.
 
 Architecture notes:
 - Single stock only.
@@ -6,22 +6,28 @@ Architecture notes:
 - All quantities are whole shares (positive integers).
 - Bots interact directly with this class in Python; no HTTP/web server is used.
 - All return values are frozen read-only copies, never mutable internal state.
+- Operations are serialized with a single lock; fill callbacks execute outside
+  the lock after the entire order is processed.
 """
 
-from typing import Any, Callable, Optional
+from collections import deque
+import logging
+import threading
+from typing import Callable, Optional
 
-from exchange.models import Account, Order, Side, Trade
-from exchange.order_book import BookDepth
+from exchange.accounts import release_for_order, reserve_for_order
+from exchange.errors import ExchangeError, InvalidOrderError, UnknownTraderError
+from exchange.matching import MatchingEngine
+from exchange.models import Account, Fill, Order, OrderStatus, Side, Trade
+from exchange.order_book import BookDepth, OrderBook
 
-FillCallback = Callable[[Any], None]
+FillCallback = Callable[[Fill], None]
+
+_logger = logging.getLogger(__name__)
 
 
 class Exchange:
-    """Contract for the single-stock simulated exchange.
-
-    Method bodies are intentionally stubbed with ``NotImplementedError`` until
-    order book and matching logic are implemented in subsequent parts.
-    """
+    """Single-stock simulated exchange coordinating accounts, book, and matching."""
 
     def __init__(self, symbol: str = "SING") -> None:
         """Initialize an exchange instance for a single simulated stock.
@@ -29,7 +35,28 @@ class Exchange:
         Args:
             symbol: Ticker identifier for the single stock traded on this exchange.
         """
+        if not isinstance(symbol, str) or not symbol.strip():
+            raise InvalidOrderError("symbol must be a non-empty string")
         self.symbol = symbol
+        self._lock = threading.Lock()
+        self._sequence = 0
+        self._order_counter = 0
+        self._book = OrderBook()
+        self._engine = MatchingEngine(self._book, sequence_fn=self._next_sequence)
+        self._accounts: dict[str, Account] = {}
+        self._client_orders: dict[tuple[str, str], tuple[tuple[Side, int, int], str]] = {}
+        self._trades: list[Trade] = []
+        self._fill_callbacks: dict[str, list[FillCallback]] = {}
+        self._unread_fills: dict[str, deque[Fill]] = {}
+
+    def _next_sequence(self) -> int:
+        self._sequence += 1
+        return self._sequence
+
+    def _require_trader(self, trader_id: str) -> Account:
+        if not isinstance(trader_id, str) or trader_id not in self._accounts:
+            raise UnknownTraderError(f"Unknown trader_id: {trader_id!r}")
+        return self._accounts[trader_id]
 
     def register_trader(
         self,
@@ -49,9 +76,27 @@ class Exchange:
 
         Raises:
             InvalidOrderError: If ``trader_id`` is invalid/already registered or
-                initial balances are negative or non-integer.
+                initial balances are non-integer.
+            InsufficientCashError: If ``initial_cash_paise`` is negative.
+            InsufficientSharesError: If ``initial_shares`` is negative.
         """
-        raise NotImplementedError
+        with self._lock:
+            if not isinstance(trader_id, str) or not trader_id.strip():
+                raise InvalidOrderError("trader_id must be a non-empty string")
+            if trader_id in self._accounts:
+                raise InvalidOrderError(f"Duplicate trader_id: {trader_id!r}")
+
+            account = Account(
+                trader_id=trader_id,
+                cash_paise=initial_cash_paise,
+                reserved_cash_paise=0,
+                shares=initial_shares,
+                reserved_shares=0,
+            )
+            self._accounts[trader_id] = account
+            self._fill_callbacks[trader_id] = []
+            self._unread_fills[trader_id] = deque()
+            return account
 
     def submit_limit_order(
         self,
@@ -64,160 +109,216 @@ class Exchange:
         """Submit a limit order for the exchange's single stock.
 
         Idempotent per ``(trader_id, client_order_id)``: retrying with the same
-        client order ID returns the existing ``Order`` snapshot without creating
-        a duplicate order.
-
-        Args:
-            trader_id: Registered trader placing the order.
-            side: ``Side.BUY`` or ``Side.SELL``.
-            price_paise: Limit price in integer paise (> 0).
-            quantity: Order size in whole shares (> 0).
-            client_order_id: Caller-supplied unique ID for safe retries.
-
-        Returns:
-            A frozen ``Order`` snapshot of the accepted (and possibly filled or
-            partially filled) order.
-
-        Raises:
-            UnknownTraderError: If ``trader_id`` is not registered.
-            InvalidOrderError: If side, price, quantity, or ``client_order_id``
-                is invalid, or if ``client_order_id`` is reused with conflicting
-                order parameters.
-            InsufficientCashError: If a ``Side.BUY`` order exceeds available cash.
-            InsufficientSharesError: If a ``Side.SELL`` order exceeds available shares.
-            SelfTradeError: If the order would cross a resting order owned by the
-                same trader.
+        client order ID and identical parameters returns the existing ``Order``
+        snapshot without creating a duplicate order. Reusing the same
+        ``client_order_id`` with different parameters raises ``InvalidOrderError``.
         """
-        raise NotImplementedError
+        pending_notifications: list[tuple[FillCallback, Fill]] = []
+
+        with self._lock:
+            prev_account = self._require_trader(trader_id)
+            if not isinstance(side, Side):
+                raise InvalidOrderError(
+                    f"side must be a Side enum member (got {side!r})"
+                )
+            if (
+                not isinstance(price_paise, int)
+                or isinstance(price_paise, bool)
+                or price_paise <= 0
+            ):
+                raise InvalidOrderError(
+                    f"price_paise must be a positive integer (got {price_paise!r})"
+                )
+            if (
+                not isinstance(quantity, int)
+                or isinstance(quantity, bool)
+                or quantity <= 0
+            ):
+                raise InvalidOrderError(
+                    f"quantity must be a positive integer (got {quantity!r})"
+                )
+            if not isinstance(client_order_id, str) or not client_order_id.strip():
+                raise InvalidOrderError("client_order_id must be a non-empty string")
+
+            idem_key = (trader_id, client_order_id)
+            spec = (side, price_paise, quantity)
+            if idem_key in self._client_orders:
+                orig_spec, orig_order_id = self._client_orders[idem_key]
+                if orig_spec != spec:
+                    raise InvalidOrderError(
+                        f"client_order_id {client_order_id!r} already used by "
+                        f"{trader_id!r} with different parameters"
+                    )
+                return self._book.get_order(orig_order_id)
+
+            reserved_account = reserve_for_order(
+                prev_account, side, price_paise, quantity
+            )
+
+            prev_seq = self._sequence
+            prev_order_counter = self._order_counter
+            self._order_counter += 1
+            order_id = f"ord-{self._order_counter}"
+            seq = self._next_sequence()
+
+            incoming = Order(
+                order_id=order_id,
+                client_order_id=client_order_id,
+                trader_id=trader_id,
+                side=side,
+                price_paise=price_paise,
+                quantity=quantity,
+                remaining_quantity=quantity,
+                status=OrderStatus.OPEN,
+                sequence=seq,
+            )
+
+            self._accounts[trader_id] = reserved_account
+            try:
+                result = self._engine.match(incoming, self._accounts)
+            except ExchangeError:
+                self._accounts[trader_id] = prev_account
+                self._sequence = prev_seq
+                self._order_counter = prev_order_counter
+                raise
+
+            self._client_orders[idem_key] = (spec, result.order.order_id)
+            if result.trades:
+                self._trades.extend(result.trades)
+                pending_notifications = self._build_fill_notifications(
+                    incoming, result.trades
+                )
+
+            final_order = result.order
+
+        for callback, fill_event in pending_notifications:
+            try:
+                callback(fill_event)
+            except Exception:
+                _logger.exception(
+                    "Fill callback failed for trader %s on trade %s",
+                    fill_event.trader_id,
+                    fill_event.trade_id,
+                )
+
+        return final_order
+
+    def _build_fill_notifications(
+        self, incoming: Order, trades: tuple[Trade, ...]
+    ) -> list[tuple[FillCallback, Fill]]:
+        notifications: list[tuple[FillCallback, Fill]] = []
+        taker_remaining = incoming.quantity
+
+        for trade in trades:
+            taker_remaining -= trade.quantity
+            maker_order_id = (
+                trade.sell_order_id
+                if incoming.side is Side.BUY
+                else trade.buy_order_id
+            )
+            maker_order = self._book.get_order(maker_order_id)
+
+            taker_fill = Fill(
+                trade_id=trade.trade_id,
+                order_id=incoming.order_id,
+                client_order_id=incoming.client_order_id,
+                trader_id=incoming.trader_id,
+                side=incoming.side,
+                price_paise=trade.price_paise,
+                quantity=trade.quantity,
+                remaining_quantity=taker_remaining,
+                sequence=trade.sequence,
+                role="TAKER",
+            )
+            maker_fill = Fill(
+                trade_id=trade.trade_id,
+                order_id=maker_order.order_id,
+                client_order_id=maker_order.client_order_id,
+                trader_id=maker_order.trader_id,
+                side=maker_order.side,
+                price_paise=trade.price_paise,
+                quantity=trade.quantity,
+                remaining_quantity=maker_order.remaining_quantity,
+                sequence=trade.sequence,
+                role="MAKER",
+            )
+
+            for fill_event in (maker_fill, taker_fill):
+                self._unread_fills[fill_event.trader_id].append(fill_event)
+                for cb in self._fill_callbacks[fill_event.trader_id]:
+                    notifications.append((cb, fill_event))
+
+        return notifications
 
     def cancel_order(self, trader_id: str, order_id: str) -> Order:
-        """Cancel an open or partially filled order and release reserved funds/shares.
-
-        Args:
-            trader_id: Registered trader requesting the cancellation.
-            order_id: Exchange-assigned ID of the order to cancel.
-
-        Returns:
-            A frozen ``Order`` snapshot with ``OrderStatus.CANCELLED``.
-
-        Raises:
-            UnknownTraderError: If ``trader_id`` is not registered.
-            UnknownOrderError: If ``order_id`` does not exist.
-            InvalidOrderError: If the order belongs to another trader or is already
-                in a terminal state (filled or cancelled).
-        """
-        raise NotImplementedError
+        """Cancel an open or partially filled order and release reserved funds/shares."""
+        with self._lock:
+            acct = self._require_trader(trader_id)
+            order = self._book.get_order(order_id)
+            if order.trader_id != trader_id:
+                raise InvalidOrderError(
+                    f"Trader {trader_id!r} does not own order {order_id!r}"
+                )
+            cancelled = self._book.cancel_order(order_id)
+            self._accounts[trader_id] = release_for_order(acct, cancelled)
+            return cancelled
 
     def get_order(self, order_id: str) -> Order:
-        """Fetch a frozen snapshot of a single order by exchange order ID.
-
-        Args:
-            order_id: Exchange-assigned order identifier.
-
-        Returns:
-            A frozen ``Order`` snapshot.
-
-        Raises:
-            UnknownOrderError: If ``order_id`` does not exist.
-        """
-        raise NotImplementedError
+        """Fetch a frozen snapshot of a single order by exchange order ID."""
+        with self._lock:
+            return self._book.get_order(order_id)
 
     def get_open_orders(self, trader_id: str) -> tuple[Order, ...]:
-        """List all currently open or partially filled orders for a trader.
-
-        Args:
-            trader_id: Registered trader identifier.
-
-        Returns:
-            An immutable tuple of frozen ``Order`` snapshots.
-
-        Raises:
-            UnknownTraderError: If ``trader_id`` is not registered.
-        """
-        raise NotImplementedError
+        """List all currently open or partially filled orders for a trader."""
+        with self._lock:
+            self._require_trader(trader_id)
+            orders = [
+                order
+                for order in self._book.all_open_orders()
+                if order.trader_id == trader_id
+            ]
+            orders.sort(key=lambda o: o.sequence)
+            return tuple(orders)
 
     def get_best_bid_ask(self) -> tuple[Optional[int], Optional[int]]:
-        """Return the current top-of-book prices in paise.
-
-        Returns:
-            A ``(best_bid_paise, best_ask_paise)`` tuple where each element is an
-            integer price in paise, or ``None`` if that side of the book is empty.
-        """
-        raise NotImplementedError
+        """Return the current top-of-book prices in paise."""
+        with self._lock:
+            return self._book.best_bid_ask()
 
     def get_depth(self, levels: int = 5) -> BookDepth:
-        """Return aggregated order book depth up to ``levels`` price levels per side.
-
-        Args:
-            levels: Maximum number of price levels to return per side (> 0).
-
-        Returns:
-            A read-only ``BookDepth`` snapshot containing ``bids`` and ``asks``
-            tuples of ``(price_paise, total_quantity)`` ordered from best price outward.
-
-        Raises:
-            InvalidOrderError: If ``levels`` is not a positive integer.
-        """
-        raise NotImplementedError
+        """Return aggregated order book depth up to ``levels`` price levels per side."""
+        with self._lock:
+            return self._book.get_depth(levels=levels)
 
     def get_account(self, trader_id: str) -> Account:
-        """Fetch a trader's current balances and reserved holdings.
-
-        Args:
-            trader_id: Registered trader identifier.
-
-        Returns:
-            A frozen ``Account`` snapshot with total, reserved, and derived
-            available cash (paise) and whole shares.
-
-        Raises:
-            UnknownTraderError: If ``trader_id`` is not registered.
-        """
-        raise NotImplementedError
+        """Fetch a trader's current balances and reserved holdings."""
+        with self._lock:
+            return self._require_trader(trader_id)
 
     def get_trades(self, limit: Optional[int] = None) -> tuple[Trade, ...]:
-        """Fetch executed trades in chronological order (or most recent ``limit``).
-
-        Args:
-            limit: Optional positive maximum number of recent trades to return.
-
-        Returns:
-            An immutable tuple of frozen ``Trade`` snapshots.
-
-        Raises:
-            InvalidOrderError: If ``limit`` is provided and is not a positive integer.
-        """
-        raise NotImplementedError
+        """Fetch executed trades in chronological order (or most recent ``limit``)."""
+        with self._lock:
+            if limit is None:
+                return tuple(self._trades)
+            if not isinstance(limit, int) or isinstance(limit, bool) or limit <= 0:
+                raise InvalidOrderError(
+                    f"limit must be a positive integer (got {limit!r})"
+                )
+            return tuple(self._trades[-limit:])
 
     def subscribe_fills(self, trader_id: str, callback: FillCallback) -> None:
-        """Register a callback to receive push notifications when orders fill.
+        """Register a callback to receive push notifications when orders fill."""
+        with self._lock:
+            self._require_trader(trader_id)
+            if not callable(callback):
+                raise InvalidOrderError("callback must be callable")
+            self._fill_callbacks[trader_id].append(callback)
 
-        The exchange invokes ``callback(fill_event)`` with a read-only fill
-        notification whenever a trade executes on one of ``trader_id``'s orders.
-
-        Args:
-            trader_id: Registered trader identifier.
-            callback: Callable accepting a single read-only fill notification object.
-
-        Raises:
-            UnknownTraderError: If ``trader_id`` is not registered.
-            InvalidOrderError: If ``callback`` is not callable.
-        """
-        raise NotImplementedError
-
-    def poll_fills(self, trader_id: str) -> tuple[Any, ...]:
-        """Retrieve and clear unread fill notifications for a trader.
-
-        Provides a pull-based alternative (or complement) to ``subscribe_fills``
-        for bots running in a deterministic step loop.
-
-        Args:
-            trader_id: Registered trader identifier.
-
-        Returns:
-            An immutable tuple of read-only fill notifications in execution order.
-
-        Raises:
-            UnknownTraderError: If ``trader_id`` is not registered.
-        """
-        raise NotImplementedError
+    def poll_fills(self, trader_id: str) -> tuple[Fill, ...]:
+        """Retrieve and clear unread fill notifications for a trader."""
+        with self._lock:
+            self._require_trader(trader_id)
+            dq = self._unread_fills[trader_id]
+            events = tuple(dq)
+            dq.clear()
+            return events

@@ -85,7 +85,7 @@ def export_prices_csv(db_path: Path = DB_PATH, csv_path: Path = PRICES_CSV_PATH)
     """Export the full SQLite prices table to prices.csv in Contract 1 format."""
     df = load_prices(db_path)
     if not df.empty and "volume" in df.columns:
-        df["volume"] = df["volume"].fillna(0).round().astype("int64")
+        df["volume"] = df["volume"].fillna(0.0).astype("float64")
     contract_df = df[CONTRACT_1_COLUMNS].copy() if not df.empty else pd.DataFrame(columns=CONTRACT_1_COLUMNS)
     csv_path.parent.mkdir(parents=True, exist_ok=True)
     contract_df.to_csv(csv_path, index=False)

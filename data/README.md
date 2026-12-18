@@ -26,7 +26,7 @@ pytest data/tests
 
 ## Data Format
 Standardized `prices.csv` Contract 1 columns:
-`date, ticker, open, high, low, close, volume` (ISO `YYYY-MM-DD` dates, decimal prices, integer `volume`).
+`date, ticker, open, high, low, close, volume` (ISO `YYYY-MM-DD` dates, decimal prices and `volume`).
 
 `singularity.db` also retains `adj_close` alongside `close` for internal corporate-action verification.
 

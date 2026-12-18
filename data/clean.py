@@ -25,7 +25,7 @@ def clean_prices(df: pd.DataFrame) -> pd.DataFrame:
 
     out = out.dropna(subset=["date", "ticker", "close"])
     out = out[(out["close"] > 0) & (out["ticker"] != "")]
-    out["volume"] = out["volume"].fillna(0).round().astype("int64")
+    out["volume"] = out["volume"].fillna(0.0).astype("float64")
 
     out = (
         out.drop_duplicates(subset=["date", "ticker"], keep="last")

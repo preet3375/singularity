@@ -1,4 +1,4 @@
-"""Persist processed data to SQLite with (date, ticker) uniqueness and export prices.csv."""
+"""Persist processed data and corporate action history to SQLite and export prices.csv."""
 
 from pathlib import Path
 import sqlite3
@@ -16,6 +16,15 @@ CREATE TABLE IF NOT EXISTS prices (
     close REAL NOT NULL,
     adj_close REAL,
     volume REAL,
+    PRIMARY KEY (date, ticker)
+);
+"""
+
+CREATE_ACTIONS_TABLE_SQL = """
+CREATE TABLE IF NOT EXISTS applied_corporate_actions (
+    date TEXT NOT NULL,
+    ticker TEXT NOT NULL,
+    ratio REAL NOT NULL,
     PRIMARY KEY (date, ticker)
 );
 """
@@ -38,10 +47,11 @@ ON CONFLICT(date, ticker) DO UPDATE SET
 
 
 def init_db(db_path: Path = DB_PATH) -> None:
-    """Create the SQLite database and prices table if they do not exist."""
+    """Create the SQLite database, prices table, and corporate-action tracking table."""
     db_path.parent.mkdir(parents=True, exist_ok=True)
     with sqlite3.connect(db_path) as conn:
         conn.execute(CREATE_TABLE_SQL)
+        conn.execute(CREATE_ACTIONS_TABLE_SQL)
         conn.execute(CREATE_INDEX_SQL)
         conn.commit()
 
@@ -58,6 +68,57 @@ def upsert_prices(df: pd.DataFrame, db_path: Path = DB_PATH) -> int:
         conn.executemany(UPSERT_SQL, rows)
         conn.commit()
     return len(rows)
+
+
+def get_applied_corporate_actions(db_path: Path = DB_PATH) -> pd.DataFrame:
+    """Return all corporate actions already applied to db_path."""
+    if not db_path.exists():
+        return pd.DataFrame(columns=["date", "ticker", "ratio"])
+    init_db(db_path)
+    with sqlite3.connect(db_path) as conn:
+        return pd.read_sql_query("SELECT date, ticker, ratio FROM applied_corporate_actions;", conn)
+
+
+def apply_corporate_action_to_db(
+    ticker: str,
+    ex_date: str,
+    ratio: float,
+    db_path: Path = DB_PATH,
+) -> bool:
+    """Adjust all historical DB rows before ex_date once and record the action to prevent double-adjustments."""
+    if ratio <= 0 or ratio == 1.0:
+        return False
+
+    init_db(db_path)
+    clean_ticker = str(ticker).strip().upper()
+    clean_date = pd.to_datetime(ex_date).strftime("%Y-%m-%d")
+
+    with sqlite3.connect(db_path) as conn:
+        existing = conn.execute(
+            "SELECT 1 FROM applied_corporate_actions WHERE date = ? AND ticker = ?;",
+            (clean_date, clean_ticker),
+        ).fetchone()
+        if existing is not None:
+            return False
+
+        conn.execute(
+            """
+            UPDATE prices
+            SET open = open / ?,
+                high = high / ?,
+                low = low / ?,
+                close = close / ?,
+                volume = volume * ?
+            WHERE ticker = ? AND date < ?;
+            """,
+            (ratio, ratio, ratio, ratio, ratio, clean_ticker, clean_date),
+        )
+        conn.execute(
+            "INSERT INTO applied_corporate_actions (date, ticker, ratio) VALUES (?, ?, ?);",
+            (clean_date, clean_ticker, float(ratio)),
+        )
+        conn.commit()
+    return True
 
 
 def get_last_date(db_path: Path = DB_PATH) -> str | None:

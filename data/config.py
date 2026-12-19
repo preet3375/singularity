@@ -18,8 +18,19 @@ FLAGS_CSV_PATH = PROCESSED_DIR / "flags.csv"
 LOOKBACK_DAYS = 365 * 5 + 2
 REQUEST_DELAY_SECONDS = 0.5
 ANOMALY_RETURN_THRESHOLD = 0.20
+MAX_CALENDAR_GAP_DAYS = 4
 CONTRACT_1_COLUMNS = ["date", "ticker", "open", "high", "low", "close", "volume"]
 STANDARD_COLUMNS = ["date", "ticker", "open", "high", "low", "close", "adj_close", "volume"]
+
+CONFIRMED_SPECIAL_SESSIONS = (
+    "2023-11-12",
+    "2024-01-20",
+    "2024-03-02",
+    "2024-05-18",
+    "2026-02-01",
+    "2026-11-08",
+)
+CONFIRMED_HOLIDAYS = ("2026-01-15",)
 
 
 def default_date_range(today: date | None = None) -> tuple[date, date]:

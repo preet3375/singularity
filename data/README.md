@@ -1,41 +1,79 @@
 # Singularity Data Pipeline (`data/`)
 
-Historical and daily NSE OHLCV data collection, cleaning, corporate-action adjustment, validation, and export.
+Historical and daily NSE OHLCV data collection, cleaning, corporate-action adjustment, NSE bhavcopy reconciliation, validation, and export.
 
 ## Structure
-- `raw/` — Untouched raw downloads (`bhavcopy/`, `stocks/`, `corporate_actions/`). Never edit by hand.
-- `processed/` — Generated outputs (`singularity.db`, `prices.csv`, `flags.csv`).
-- `tickers.txt` — List of 50+ NSE symbols.
-- `config.py` — Paths, date range, and request pacing.
-- `download.py`, `parse.py`, `clean.py`, `adjust.py`, `validate.py`, `store.py` — Pipeline stages.
-- `build_all.py` — One-time full historical build.
-- `update.py` — Daily incremental update entry point.
-- `tests/` — Unit tests and `sample_data/` fixtures.
+- `raw/` — Untouched raw downloads (`nifty500_constituents.csv`, `stocks/`, `bhavcopy/`, `corporate_actions/`). Never edit by hand.
+- `processed/` — Generated outputs (`singularity.db`, `prices.csv`, `flags.csv`, `universe_sectors.csv`).
+- `tickers.txt` — Unbiased 50-stock universe sampled from NIFTY 500.
+- `select_universe.py` — Automated stratified random sampler for NIFTY 500.
+- `config.py` — Paths, date range, Contract 1 schema, and confirmed NSE special-session / holiday dates.
+- `download.py`, `parse.py`, `clean.py`, `adjust.py`, `reconcile.py`, `validate.py`, `store.py` — Pipeline stages.
+- `build_all.py` — One-time full historical build (with NSE bhavcopy reconciliation & split adjustments).
+- `update.py` — Daily incremental update entry point (with persistent corporate-action tracking).
+- `tests/` — Unit and regression tests.
+
+## Universe Selection Methodology (Stratified Random Sampling)
+To avoid selection bias (such as picking popular or historically high-performing stocks), the 50-stock universe is generated automatically by `data/select_universe.py`:
+
+1. **Source:** Fetch the official NIFTY 500 constituent list with sector (`Industry`) classifications from `https://niftyindices.com/IndexConstituent/ind_nifty500list.csv` (saved untouched to `data/raw/nifty500_constituents.csv`).
+2. **Group & Percentage:** Group all 500 companies by `Industry` and compute each sector's percentage share of the NIFTY 500.
+3. **Proportional Allocation:** Allocate `N = 50` slots across sectors using exact proportional quotas and the largest-remainder method (ties broken deterministically by sector name).
+4. **Reproducible Sampling:** Sort each sector deterministically by `(Industry, Symbol)` and sample without replacement using `numpy.random.default_rng(seed=42)`.
+5. **No Manual Overrides:** No stocks were manually added, removed, or swapped after sampling.
+
+- **Random Seed:** `42`
+- **Target Universe Size:** `50`
+
+### Sector Breakdown (`seed=42`)
+| Sector | NIFTY 500 Count | NIFTY 500 % | Selected |
+| :--- | ---: | ---: | ---: |
+| Automobile and Auto Components | 40 | 8.0% | 4 |
+| Capital Goods | 69 | 13.8% | 7 |
+| Chemicals | 26 | 5.2% | 3 |
+| Construction | 13 | 2.6% | 1 |
+| Construction Materials | 11 | 2.2% | 1 |
+| Consumer Durables | 16 | 3.2% | 2 |
+| Consumer Services | 23 | 4.6% | 2 |
+| Diversified | 1 | 0.2% | 0 |
+| Fast Moving Consumer Goods | 28 | 5.6% | 3 |
+| Financial Services | 98 | 19.6% | 10 |
+| Healthcare | 44 | 8.8% | 4 |
+| Information Technology | 25 | 5.0% | 3 |
+| Media Entertainment & Publication | 4 | 0.8% | 0 |
+| Metals & Mining | 20 | 4.0% | 2 |
+| Oil Gas & Consumable Fuels | 19 | 3.8% | 2 |
+| Power | 19 | 3.8% | 2 |
+| Realty | 14 | 2.8% | 1 |
+| Services | 14 | 2.8% | 1 |
+| Telecommunication | 11 | 2.2% | 1 |
+| Textiles | 5 | 1.0% | 1 |
+| **Total** | **500** | **100.0%** | **50** |
+
+### Final Selected 50 Tickers (`data/tickers.txt`)
+`ANANDRATHI`, `ASTERDM`, `ASTRAL`, `ATGL`, `ATHERENERG`, `AVANTIFEED`, `BANDHANBNK`, `CARBORUNIV`, `CENTRALBK`, `CHAMBLFERT`, `ETERNAL`, `FACT`, `FIVESTAR`, `GAIL`, `GODREJCP`, `GODREJPROP`, `HEROMOTOCO`, `HEXT`, `ICICIBANK`, `INDIACEM`, `INDIGO`, `INFY`, `INOXWIND`, `IRCTC`, `J&KBANK`, `JPPOWER`, `JSL`, `JUBLINGREA`, `KAJARIACER`, `M&MFIN`, `MAZDOCK`, `MFSL`, `MRF`, `NATCOPHARM`, `NAVA`, `NBCC`, `NH`, `RKFORGE`, `RRKABEL`, `SARDAEN`, `SBILIFE`, `SHYAMMETL`, `TATACONSUM`, `TATAINVEST`, `TECHM`, `THANGAMAYL`, `TORNTPHARM`, `TRIDENT`, `TTML`, `USHAMART`
+
+## Contract 1 Export Format (`data/processed/prices.csv`)
+`prices.csv` strictly exports the 7 Contract 1 columns:
+`date, ticker, open, high, low, close, volume` (with `volume` stored as `float64`).
+
+## Validation & Reconciliation (`reconcile.py` & `validate.py`)
+- **Pre-clean structural logging:** `validate_prices(..., pre_clean_df=raw_df)` logs missing OHLC (`missing_ohlc`), non-positive prices (`price_above_zero`), negative volume (`volume_not_negative`), OHLC bound errors (`ohlc_bounds`), and duplicate `(date, ticker)` rows (`one_row_per_date_ticker`) in `flags.csv` before `clean_prices` drops them.
+- **NSE bhavcopy reconciliation:** `reconcile_with_bhavcopy()` verifies zero-volume rows (removing confirmed market holidays like `2026-01-15` and patching positive-volume sessions) and backfills special NSE trading sessions (`2023-11-12`, `2024-01-20`, `2024-03-02`, `2024-05-18`, `2026-02-01`, `2026-11-08`) with split adjustments applied.
+- **Gap detection:** Flags any ticker gap `> 4` calendar days (`MAX_CALENDAR_GAP_DAYS = 4`) as well as incomplete session rows (`missing_session_ticker`).
+- **Corporate action safety:** `update.py` records applied splits in SQLite (`applied_corporate_actions`) and adjusts historical DB rows once without double-adjusting on repeated runs.
 
 ## How to Run
 ```bash
-# Full historical build (one-time)
+# 1. Reproduce the 50-stock universe (seed=42)
+python -m data.select_universe
+
+# 2. Full historical build (one-time)
 python -m data.build_all
 
-# Daily incremental update
+# 3. Daily incremental update
 python -m data.update
 
-# Run tests
-pytest data/tests
+# 4. Run tests
+python -m pytest data/tests -v
 ```
-
-## Data Format
-Standardized `prices.csv` Contract 1 columns:
-`date, ticker, open, high, low, close, volume` (ISO `YYYY-MM-DD` dates, decimal prices and `volume`).
-
-`singularity.db` also retains `adj_close` alongside `close` for internal corporate-action verification.
-
-## Universe & Sources
-- **Universe (`tickers.txt`):** 65 NSE symbols across large-, mid-, and small-cap stocks over a 5-year lookback window (`LOOKBACK_DAYS = 365 * 5 + 2`).
-- **Primary source:** `yfinance` (`auto_adjust=False`) downloaded on `2026-12-16` into `data/raw/stocks/`.
-- **Secondary / Official NSE directories:** `data/raw/bhavcopy/` and `data/raw/corporate_actions/` for NSE bhavcopy and corporate-action cross-checks.
-- **Reason:** `yfinance` provides fast, reproducible 5-year OHLCV history across all 65 tickers while `auto_adjust=False` preserves raw OHLC prices alongside `adj_close`.
-
-## Known Issues & Sanity Checks
-- `validate.py` runs OHLC bounds, non-positive price, negative volume, duplicate `(date, ticker)`, weekend date, missing trading day (`> 7` calendar days), and `±20%` daily move checks, logging every flag to `processed/flags.csv` (`date, ticker, check, detail`).
-- `2026-04-30, VEDL` shows a `-64.90%` daily move in `flags.csv` (verify corporate action / demerger before strategy use).

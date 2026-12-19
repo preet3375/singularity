@@ -16,7 +16,14 @@ from data.config import (
     load_tickers,
 )
 from data.download import download_stocks_yfinance
-from data.store import export_prices_csv, get_last_date, init_db, load_prices, upsert_prices
+from data.store import (
+    apply_corporate_action_to_db,
+    export_prices_csv,
+    get_applied_corporate_actions,
+    get_last_date,
+    init_db,
+    upsert_prices,
+)
 from data.validate import validate_prices
 
 Fetcher = Callable[[list[str], date, date], pd.DataFrame]
@@ -40,7 +47,7 @@ def update(
     fetcher: Fetcher | None = None,
     splits_df: pd.DataFrame | None = None,
 ) -> dict:
-    """Idempotently fetch missing trading days, clean, validate, store, and export CSVs."""
+    """Idempotently fetch missing trading days, clean, apply splits, validate, store, and export CSVs."""
     ref_today = today or date.today()
     symbols = tickers if tickers is not None else load_tickers(TICKERS_FILE)
     init_db(db_path)
@@ -60,11 +67,22 @@ def update(
 
     if raw_df is not None and not raw_df.empty:
         cleaned = clean_prices(raw_df)
-        adjusted = apply_split_adjustments(cleaned, splits_df=splits_df)
-        upsert_prices(adjusted, db_path=db_path)
+        already_applied = get_applied_corporate_actions(db_path)
+        if not already_applied.empty:
+            cleaned = apply_split_adjustments(cleaned, splits_df=already_applied)
+        upsert_prices(cleaned, db_path=db_path)
+
+    if splits_df is not None and not splits_df.empty:
+        for _, row in splits_df.iterrows():
+            apply_corporate_action_to_db(
+                ticker=str(row["ticker"]),
+                ex_date=str(row["date"]),
+                ratio=float(row["ratio"]),
+                db_path=db_path,
+            )
 
     full_df = export_prices_csv(db_path=db_path, csv_path=prices_csv_path)
-    return validate_prices(full_df, flags_path=flags_path)
+    return validate_prices(full_df, flags_path=flags_path, pre_clean_df=raw_df)
 
 
 def main() -> None:

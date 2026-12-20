@@ -1,0 +1,3 @@
+- [ ] `README.md` updated
+- [ ] `VALIDATION.md` entry added
+- [ ] Unit tests pass (`pytest data/tests`)

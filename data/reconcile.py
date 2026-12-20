@@ -1,0 +1,115 @@
+"""Reconcile missing NSE trading sessions and zero-volume records against NSE bhavcopy."""
+
+from datetime import datetime
+from pathlib import Path
+from typing import Callable
+import pandas as pd
+
+from data.adjust import apply_split_adjustments
+from data.clean import clean_prices
+from data.config import BHAVCOPY_DIR, CONFIRMED_HOLIDAYS, CONFIRMED_SPECIAL_SESSIONS, STANDARD_COLUMNS
+from data.download import create_nse_session, download_nse_bhavcopy
+
+BhavcopyFetcher = Callable[[datetime.date, list[str] | None], pd.DataFrame]
+
+
+def _default_bhavcopy_fetcher(bhavcopy_dir: Path) -> BhavcopyFetcher:
+    session = create_nse_session()
+
+    def _fetch(d: datetime.date, tickers: list[str] | None) -> pd.DataFrame:
+        return download_nse_bhavcopy(d, tickers=tickers, bhavcopy_dir=bhavcopy_dir, session=session)
+
+    return _fetch
+
+
+def reconcile_with_bhavcopy(
+    df: pd.DataFrame,
+    tickers: list[str],
+    bhavcopy_dir: Path = BHAVCOPY_DIR,
+    special_sessions: tuple[str, ...] = CONFIRMED_SPECIAL_SESSIONS,
+    confirmed_holidays: tuple[str, ...] = CONFIRMED_HOLIDAYS,
+    bhavcopy_fetcher: BhavcopyFetcher | None = None,
+    splits_df: pd.DataFrame | None = None,
+) -> tuple[pd.DataFrame, dict[str, int]]:
+    """Reconcile missing special sessions and zero-volume rows using NSE bhavcopy."""
+    if df.empty:
+        return df.copy(), {"removed_holiday_rows": 0, "fixed_zero_volume": 0, "added_missing_rows": 0}
+
+    out = df.copy()
+    fetcher = bhavcopy_fetcher or _default_bhavcopy_fetcher(bhavcopy_dir)
+    min_date = str(out["date"].min())
+    max_date = str(out["date"].max())
+
+    # 1. Remove confirmed holiday phantom rows and verify any zero-volume dates
+    zero_dates = sorted(out.loc[out["volume"] == 0, "date"].unique())
+    dates_to_check = sorted(set(zero_dates) | {d for d in confirmed_holidays if min_date <= d <= max_date})
+
+    removed_holiday_rows = 0
+    fixed_zero_volume = 0
+
+    for d_str in dates_to_check:
+        d_obj = datetime.strptime(d_str, "%Y-%m-%d").date()
+        bhav = clean_prices(fetcher(d_obj, tickers))
+        bhav = apply_split_adjustments(bhav, splits_df=splits_df)
+
+        if bhav.empty:
+            # Confirmed market holiday (no NSE bhavcopy): drop phantom zero-volume rows
+            drop_mask = (out["date"] == d_str) & ((out["volume"] == 0) | (out["date"].isin(confirmed_holidays)))
+            removed_holiday_rows += int(drop_mask.sum())
+            out = out[~drop_mask].copy()
+            continue
+
+        bhav_by_ticker = bhav.set_index("ticker")
+        zero_mask = (out["date"] == d_str) & (out["volume"] == 0)
+        for idx, row in out[zero_mask].iterrows():
+            t = row["ticker"]
+            if t in bhav_by_ticker.index:
+                nse_row = bhav_by_ticker.loc[t]
+                if float(nse_row["volume"]) > 0:
+                    for col in ("open", "high", "low", "close", "adj_close", "volume"):
+                        out.at[idx, col] = float(nse_row[col])
+                    fixed_zero_volume += 1
+
+    # 2. Fill confirmed special trading sessions & any incomplete session dates
+    first_seen = out.groupby("ticker")["date"].min().to_dict()
+    present = set(zip(out["date"], out["ticker"]))
+    session_counts = out.groupby("date")["ticker"].nunique()
+    incomplete_dates = session_counts[session_counts < len(tickers)].index.tolist()
+
+    target_dates = sorted(
+        {d for d in special_sessions if min_date <= d <= max_date} | set(incomplete_dates)
+    )
+
+    added_frames: list[pd.DataFrame] = []
+    added_missing_rows = 0
+
+    for d_str in target_dates:
+        missing_tickers = [
+            t for t in tickers if d_str >= str(first_seen.get(t, "9999-12-31")) and (d_str, t) not in present
+        ]
+        if not missing_tickers:
+            continue
+
+        d_obj = datetime.strptime(d_str, "%Y-%m-%d").date()
+        bhav = clean_prices(fetcher(d_obj, missing_tickers))
+        bhav = apply_split_adjustments(bhav, splits_df=splits_df)
+        if bhav.empty:
+            continue
+
+        bhav = bhav[bhav["ticker"].isin(missing_tickers)].copy()
+        if not bhav.empty:
+            added_missing_rows += len(bhav)
+            added_frames.append(bhav[STANDARD_COLUMNS])
+            for t in bhav["ticker"]:
+                present.add((d_str, t))
+
+    if added_frames:
+        out = pd.concat([out, *added_frames], ignore_index=True)
+
+    out = clean_prices(out)
+    stats = {
+        "removed_holiday_rows": removed_holiday_rows,
+        "fixed_zero_volume": fixed_zero_volume,
+        "added_missing_rows": added_missing_rows,
+    }
+    return out, stats

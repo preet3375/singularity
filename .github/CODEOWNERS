@@ -1,0 +1,2 @@
+# Map each component folder to its validator (not its builder).
+/data/ @preet3375

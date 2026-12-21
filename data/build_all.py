@@ -1,6 +1,5 @@
 """One-time full historical build entry point for the Singularity data pipeline."""
 
-from data.adjust import apply_split_adjustments
 from data.clean import clean_prices
 from data.config import (
     BHAVCOPY_DIR,
@@ -12,9 +11,9 @@ from data.config import (
     default_date_range,
     load_tickers,
 )
-from data.download import download_splits_yfinance, download_stocks_yfinance
+from data.download import downloaded_splits, download_stocks_yfinance
 from data.reconcile import reconcile_with_bhavcopy
-from data.store import export_prices_csv, init_db, upsert_prices
+from data.store import export_prices_csv, replace_snapshot
 from data.validate import validate_prices
 
 
@@ -23,9 +22,8 @@ def build_all() -> dict:
     tickers = load_tickers(TICKERS_FILE)
     start_date, end_date = default_date_range()
 
-    init_db(DB_PATH)
     raw_df = download_stocks_yfinance(tickers, start=start_date, end=end_date, raw_dir=STOCKS_DIR, save_raw=True)
-    splits_df = download_splits_yfinance(tickers)
+    splits_df = downloaded_splits(raw_df)
     cleaned = clean_prices(raw_df)
     reconciled, rec_stats = reconcile_with_bhavcopy(
         cleaned,
@@ -33,7 +31,10 @@ def build_all() -> dict:
         bhavcopy_dir=BHAVCOPY_DIR,
         splits_df=splits_df,
     )
-    upsert_prices(reconciled, db_path=DB_PATH)
+    missing = set(tickers) - set(reconciled["ticker"])
+    if missing:
+        raise ValueError(f"Incomplete build, no bars for {sorted(missing)}")
+    replace_snapshot(reconciled, splits_df, DB_PATH)
 
     full_df = export_prices_csv(db_path=DB_PATH, csv_path=PRICES_CSV_PATH)
     report = validate_prices(full_df, flags_path=FLAGS_CSV_PATH, pre_clean_df=raw_df)

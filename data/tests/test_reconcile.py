@@ -4,6 +4,8 @@ from datetime import date
 import pandas as pd
 
 from data.reconcile import reconcile_with_bhavcopy
+from data.config import BHAVCOPY_DIR
+from data.parse import parse_bhavcopy_csv
 
 
 def test_reconcile_fixes_zero_volume_removes_holiday_and_fills_special_session() -> None:
@@ -46,3 +48,35 @@ def test_reconcile_fixes_zero_volume_removes_holiday_and_fills_special_session()
     assert "2026-01-15" not in set(reconciled["date"])
     assert "2026-02-01" in set(reconciled["date"])
     assert reconciled.loc[reconciled["date"] == "2026-01-16", "volume"].iloc[0] == 2500.0
+
+
+def test_historical_isin_recovers_eternal_equity_bars() -> None:
+    # The Jan 15 report also has a BL row with the same ISIN. Only EQ is valid here.
+    dates = {
+        "2023-11-12": 10534365, "2024-01-15": 53570266, "2024-01-20": 25861344,
+        "2024-03-02": 3028812, "2024-05-18": 2548204, "2025-03-18": 79201906,
+    }
+    base = dict(ticker="ETERNAL", open=100., high=100., low=100., close=100., adj_close=100.)
+    bars_in = pd.DataFrame([
+        dict(base, date="2023-11-10", volume=1.),
+        dict(base, date="2024-01-15", volume=0.),
+        dict(base, date="2025-03-18", volume=0.),
+    ])
+    prices, stats = reconcile_with_bhavcopy(bars_in, ["ETERNAL"])
+    assert stats["added_missing_rows"] == 4 and stats["fixed_zero_volume"] == 2
+    prices = prices.set_index(["date", "ticker"])
+    fields = ["open", "high", "low", "close", "volume"]
+    for day, volume in dates.items():
+        bars = parse_bhavcopy_csv(BHAVCOPY_DIR / f"{day}.csv", tickers=["ETERNAL"])
+        assert len(bars) == 1 and bars.iloc[0]["volume"] == volume
+        assert prices.loc[(day, "ETERNAL"), fields].tolist() == bars.iloc[0][fields].tolist()
+
+
+def test_unavailable_or_wrong_date_report_is_not_a_holiday() -> None:
+    bar = dict(date="2025-03-18", ticker="INFY", open=2, high=2, low=2, close=2, volume=0)
+    for report in (pd.DataFrame(), pd.DataFrame([dict(bar, date="2025-03-17", volume=50)])):
+        fixed, stats = reconcile_with_bhavcopy(
+            pd.DataFrame([bar]), ["INFY"], bhavcopy_fetcher=lambda *_: report
+        )
+        assert stats["removed_holiday_rows"] == 0
+        assert fixed["volume"].tolist() == [0]

@@ -1,10 +1,12 @@
 """Persist processed data and corporate action history to SQLite and export prices.csv."""
 
+from math import isfinite
 from pathlib import Path
 import sqlite3
 import pandas as pd
 
 from data.config import CONTRACT_1_COLUMNS, DB_PATH, PRICES_CSV_PATH, STANDARD_COLUMNS
+from data.clean import clean_prices
 
 CREATE_TABLE_SQL = """
 CREATE TABLE IF NOT EXISTS prices (
@@ -70,13 +72,30 @@ def upsert_prices(df: pd.DataFrame, db_path: Path = DB_PATH) -> int:
     return len(rows)
 
 
+def replace_snapshot(prices: pd.DataFrame, actions: pd.DataFrame, db_path: Path) -> None:
+    """Install an already adjusted snapshot and its event history in one transaction."""
+    if prices.empty:
+        raise ValueError("Cannot replace a price snapshot with an empty download")
+    init_db(db_path)
+    with sqlite3.connect(db_path) as conn:
+        conn.execute("DELETE FROM prices")
+        conn.execute("DELETE FROM applied_corporate_actions")
+        conn.executemany(UPSERT_SQL, prices[STANDARD_COLUMNS].itertuples(index=False, name=None))
+        conn.executemany(
+            "INSERT INTO applied_corporate_actions (date, ticker, ratio) VALUES (?, ?, ?)",
+            actions[["date", "ticker", "ratio"]].itertuples(index=False, name=None),
+        )
+
+
 def get_applied_corporate_actions(db_path: Path = DB_PATH) -> pd.DataFrame:
     """Return all corporate actions already applied to db_path."""
     if not db_path.exists():
         return pd.DataFrame(columns=["date", "ticker", "ratio"])
     init_db(db_path)
     with sqlite3.connect(db_path) as conn:
-        return pd.read_sql_query("SELECT date, ticker, ratio FROM applied_corporate_actions;", conn)
+        return pd.read_sql_query(
+            "SELECT date, ticker, ratio FROM applied_corporate_actions ORDER BY date, ticker", conn
+        )
 
 
 def apply_corporate_action_to_db(
@@ -86,7 +105,7 @@ def apply_corporate_action_to_db(
     db_path: Path = DB_PATH,
 ) -> bool:
     """Adjust all historical DB rows before ex_date once and record the action to prevent double-adjustments."""
-    if ratio <= 0 or ratio == 1.0:
+    if not isfinite(ratio) or ratio <= 0 or ratio == 1.0:
         return False
 
     init_db(db_path)
@@ -95,10 +114,12 @@ def apply_corporate_action_to_db(
 
     with sqlite3.connect(db_path) as conn:
         existing = conn.execute(
-            "SELECT 1 FROM applied_corporate_actions WHERE date = ? AND ticker = ?;",
+            "SELECT ratio FROM applied_corporate_actions WHERE date = ? AND ticker = ?;",
             (clean_date, clean_ticker),
         ).fetchone()
         if existing is not None:
+            if existing[0] != ratio:
+                raise ValueError(f"Conflicting split ratio for {clean_ticker} on {clean_date}")
             return False
 
         conn.execute(
@@ -145,9 +166,11 @@ def load_prices(db_path: Path = DB_PATH) -> pd.DataFrame:
 def export_prices_csv(db_path: Path = DB_PATH, csv_path: Path = PRICES_CSV_PATH) -> pd.DataFrame:
     """Export the full SQLite prices table to prices.csv in Contract 1 format."""
     df = load_prices(db_path)
-    if not df.empty and "volume" in df.columns:
-        df["volume"] = df["volume"].fillna(0.0).astype("float64")
-    contract_df = df[CONTRACT_1_COLUMNS].copy() if not df.empty else pd.DataFrame(columns=CONTRACT_1_COLUMNS)
+    # Also protect exports made from a database created before structural checks.
+    if len(clean_prices(df)) != len(df):
+        raise ValueError("Stored prices failed validation. Rebuild the snapshot before publishing.")
+    contract_df = df[CONTRACT_1_COLUMNS].copy()
     csv_path.parent.mkdir(parents=True, exist_ok=True)
     contract_df.to_csv(csv_path, index=False)
+    get_applied_corporate_actions(db_path).to_csv(csv_path.with_suffix(".actions.csv"), index=False)
     return contract_df

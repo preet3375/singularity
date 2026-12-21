@@ -3,7 +3,7 @@
 from pathlib import Path
 import pandas as pd
 
-from data.config import STANDARD_COLUMNS, STOCKS_DIR
+from data.config import RAW_DIR, STANDARD_COLUMNS, STOCKS_DIR
 
 COLUMN_ALIASES = {
     "Date": "date",
@@ -69,6 +69,15 @@ def parse_bhavcopy_csv(
         df["ticker"] = df["ticker"].astype(str).str.strip().str.upper()
         if tickers is not None:
             allowed = {t.strip().upper() for t in tickers}
+            # Resolve historical symbols before filtering (e.g. ZOMATO -> ETERNAL).
+            # Only use unambiguous IDs from the same snapshot as the sampler.
+            constituents = RAW_DIR / "nifty500_constituents.csv"
+            if "ISIN" in df and constituents.exists():
+                universe = pd.read_csv(constituents, usecols=["ISIN Code", "Symbol"])
+                universe = universe.dropna().drop_duplicates("ISIN Code", keep=False)
+                symbols = universe.set_index("ISIN Code")["Symbol"]
+                current = df["ISIN"].astype("string").str.strip().map(symbols)
+                df["ticker"] = df["ticker"].where(~current.isin(allowed), current)
             df = df[df["ticker"].isin(allowed)].copy()
 
     if "adj_close" not in df.columns and "close" in df.columns:

@@ -4,8 +4,8 @@ Historical and daily NSE OHLCV data collection, cleaning, corporate-action adjus
 
 ## Structure
 - `raw/` — Untouched raw downloads (`nifty500_constituents.csv`, `stocks/`, `bhavcopy/`, `corporate_actions/`). Never edit by hand.
-- `processed/` — Generated outputs (`singularity.db`, `prices.csv`, `flags.csv`, `universe_sectors.csv`).
-- `tickers.txt` — Unbiased 50-stock universe sampled from NIFTY 500.
+- `processed/` — Generated outputs (`singularity.db`, `prices.csv`, `prices.actions.csv`, `flags.csv`, `universe_sectors.csv`).
+- `tickers.txt` — 50 stocks sampled from one saved NIFTY 500 constituent list. Historical results can still have survivorship bias.
 - `select_universe.py` — Automated stratified random sampler for NIFTY 500.
 - `config.py` — Paths, date range, Contract 1 schema, and confirmed NSE special-session / holiday dates.
 - `download.py`, `parse.py`, `clean.py`, `adjust.py`, `reconcile.py`, `validate.py`, `store.py` — Pipeline stages.
@@ -61,7 +61,16 @@ To avoid selection bias (such as picking popular or historically high-performing
 - **Pre-clean structural logging:** `validate_prices(..., pre_clean_df=raw_df)` logs missing OHLC (`missing_ohlc`), non-positive prices (`price_above_zero`), negative volume (`volume_not_negative`), OHLC bound errors (`ohlc_bounds`), and duplicate `(date, ticker)` rows (`one_row_per_date_ticker`) in `flags.csv` before `clean_prices` drops them.
 - **NSE bhavcopy reconciliation:** `reconcile_with_bhavcopy()` verifies zero-volume rows (removing confirmed market holidays like `2026-01-15` and patching positive-volume sessions) and backfills special NSE trading sessions (`2023-11-12`, `2024-01-20`, `2024-03-02`, `2024-05-18`, `2026-02-01`, `2026-11-08`) with split adjustments applied.
 - **Gap detection:** Flags any ticker gap `> 4` calendar days (`MAX_CALENDAR_GAP_DAYS = 4`) as well as incomplete session rows (`missing_session_ticker`).
-- **Corporate action safety:** `update.py` records applied splits in SQLite (`applied_corporate_actions`) and adjusts historical DB rows once without double-adjusting on repeated runs.
+- **Historical ticker changes.** Reconciliation matches an unambiguous ISIN in the saved constituent list before filtering symbols. This recovers four missing sessions and replaces two zero-volume bars for ETERNAL using ZOMATO equity trades (ISIN `INE758T01015`). A missing or wrong-date report alone never establishes a holiday.
+- **Price bounds.** Invalid open or close bounds, missing or non-finite OHLCV, and negative volumes are excluded before writing prices. The incoming batch is also checked for the flags log.
+
+## Split history and daily updates
+
+Keep `prices.csv` and `prices.actions.csv` together. A fresh runner restores both to SQLite. The original snapshot through 2026-12-18 has no archived event ledger, so its committed ledger starts empty. A full build replaces the snapshot and records the split events returned for its download window.
+
+The Yahoo download requests prices and split events together. The pipeline treats Yahoo OHLCV as already split-adjusted, applies newly observed events once to older stored bars, then replaces overlapping bars with the downloaded values. NSE reports and custom feeds without a `Stock Splits` column are treated as unadjusted. A custom feed can supply events through `splits_df`. An event missed outside the five-day overlap requires a full rebuild. Dividend and demerger returns are outside this split adjustment.
+
+The scheduled workflow runs from `main`. It publishes the three processed price, action and flag files to `member1` only when that branch has no outstanding commits. Review those changes in a PR to `main`. The workflow skips publication while an earlier update or other work remains unmerged.
 
 ## How to Run
 ```bash

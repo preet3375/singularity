@@ -1,5 +1,6 @@
 """Validate cleaned and pre-cleaned data, flag anomalies, and write flags.csv."""
 
+from math import isfinite
 from pathlib import Path
 import pandas as pd
 
@@ -70,18 +71,16 @@ def find_ohlc_violations(df: pd.DataFrame, include_zero_volume: bool = True) -> 
         return pd.DataFrame(columns=cols)
 
     records: list[dict[str, str]] = []
-    for _, row in df.iterrows():
-        raw_d = row.get("date", "")
-        parsed_d = pd.to_datetime(raw_d, format="mixed", errors="coerce")
-        d = parsed_d.strftime("%Y-%m-%d") if pd.notna(parsed_d) else str(raw_d)
-        t = str(row.get("ticker", "")).strip().upper()
-        o = pd.to_numeric(row.get("open"), errors="coerce")
-        h = pd.to_numeric(row.get("high"), errors="coerce")
-        l = pd.to_numeric(row.get("low"), errors="coerce")
-        c = pd.to_numeric(row.get("close"), errors="coerce")
-        v = pd.to_numeric(row.get("volume"), errors="coerce")
-
-        missing_cols = [name for name, val in (("open", o), ("high", h), ("low", l), ("close", c)) if pd.isna(val)]
+    dates = pd.to_datetime(df["date"], format="mixed", errors="coerce")
+    dates = dates.dt.strftime("%Y-%m-%d").fillna(df["date"].astype(str))
+    tickers = df["ticker"].astype(str).str.strip().str.upper()
+    values = df.reindex(columns=["open", "high", "low", "close", "volume"])
+    values = values.apply(pd.to_numeric, errors="coerce")
+    for d, t, (o, h, l, c, v) in zip(dates, tickers, values.itertuples(index=False, name=None)):
+        missing_cols = [
+            name for name, val in (("open", o), ("high", h), ("low", l), ("close", c))
+            if pd.isna(val) or not isfinite(val)
+        ]
         if missing_cols:
             records.append(
                 {
@@ -100,7 +99,10 @@ def find_ohlc_violations(df: pd.DataFrame, include_zero_volume: bool = True) -> 
                     "detail": f"non-positive OHLC ({o}, {h}, {l}, {c})",
                 }
             )
-        if pd.notna(v) and v < 0:
+        if pd.isna(v) or not isfinite(v):
+            records.append({"date": d, "ticker": t, "check": "missing_volume",
+                            "detail": "missing or non-finite volume"})
+        elif v < 0:
             records.append(
                 {
                     "date": d,

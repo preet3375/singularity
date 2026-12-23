@@ -20,6 +20,9 @@ def apply_split_adjustments(
 
     out = df.copy()
     out["date"] = pd.to_datetime(out["date"]).dt.strftime("%Y-%m-%d")
+    for col in [*PRICE_COLS_TO_ADJUST, "volume"]:
+        if col in out:
+            out[col] = out[col].astype("float64")
 
     splits = splits_df.copy()
     splits["date"] = pd.to_datetime(splits["date"]).dt.strftime("%Y-%m-%d")

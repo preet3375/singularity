@@ -55,7 +55,7 @@ date,ticker,check,detail
 2023-11-12,CARBORUNIV,not_a_weekday,weekend trading date (check special session e.g. Muhurat)
 2023-11-12,CENTRALBK,not_a_weekday,weekend trading date (check special session e.g. Muhurat)
 2023-11-12,CHAMBLFERT,not_a_weekday,weekend trading date (check special session e.g. Muhurat)
-2023-11-12,ETERNAL,missing_session_ticker,ticker missing on active market date
+2023-11-12,ETERNAL,not_a_weekday,weekend trading date (check special session e.g. Muhurat)
 2023-11-12,FACT,not_a_weekday,weekend trading date (check special session e.g. Muhurat)
 2023-11-12,FIVESTAR,not_a_weekday,weekend trading date (check special session e.g. Muhurat)
 2023-11-12,GAIL,not_a_weekday,weekend trading date (check special session e.g. Muhurat)
@@ -94,7 +94,6 @@ date,ticker,check,detail
 2023-11-12,TRIDENT,not_a_weekday,weekend trading date (check special session e.g. Muhurat)
 2023-11-12,TTML,not_a_weekday,weekend trading date (check special session e.g. Muhurat)
 2023-11-12,USHAMART,not_a_weekday,weekend trading date (check special session e.g. Muhurat)
-2024-01-15,ETERNAL,zero_volume,zero traded volume; verify holiday or NSE bhavcopy
 2024-01-20,ANANDRATHI,not_a_weekday,weekend trading date (check special session e.g. Muhurat)
 2024-01-20,ASTERDM,not_a_weekday,weekend trading date (check special session e.g. Muhurat)
 2024-01-20,ASTRAL,not_a_weekday,weekend trading date (check special session e.g. Muhurat)
@@ -104,7 +103,7 @@ date,ticker,check,detail
 2024-01-20,CARBORUNIV,not_a_weekday,weekend trading date (check special session e.g. Muhurat)
 2024-01-20,CENTRALBK,not_a_weekday,weekend trading date (check special session e.g. Muhurat)
 2024-01-20,CHAMBLFERT,not_a_weekday,weekend trading date (check special session e.g. Muhurat)
-2024-01-20,ETERNAL,missing_session_ticker,ticker missing on active market date
+2024-01-20,ETERNAL,not_a_weekday,weekend trading date (check special session e.g. Muhurat)
 2024-01-20,FACT,not_a_weekday,weekend trading date (check special session e.g. Muhurat)
 2024-01-20,FIVESTAR,not_a_weekday,weekend trading date (check special session e.g. Muhurat)
 2024-01-20,GAIL,not_a_weekday,weekend trading date (check special session e.g. Muhurat)
@@ -152,7 +151,7 @@ date,ticker,check,detail
 2024-03-02,CARBORUNIV,not_a_weekday,weekend trading date (check special session e.g. Muhurat)
 2024-03-02,CENTRALBK,not_a_weekday,weekend trading date (check special session e.g. Muhurat)
 2024-03-02,CHAMBLFERT,not_a_weekday,weekend trading date (check special session e.g. Muhurat)
-2024-03-02,ETERNAL,missing_session_ticker,ticker missing on active market date
+2024-03-02,ETERNAL,not_a_weekday,weekend trading date (check special session e.g. Muhurat)
 2024-03-02,FACT,not_a_weekday,weekend trading date (check special session e.g. Muhurat)
 2024-03-02,FIVESTAR,not_a_weekday,weekend trading date (check special session e.g. Muhurat)
 2024-03-02,GAIL,not_a_weekday,weekend trading date (check special session e.g. Muhurat)
@@ -201,7 +200,7 @@ date,ticker,check,detail
 2024-05-18,CARBORUNIV,not_a_weekday,weekend trading date (check special session e.g. Muhurat)
 2024-05-18,CENTRALBK,not_a_weekday,weekend trading date (check special session e.g. Muhurat)
 2024-05-18,CHAMBLFERT,not_a_weekday,weekend trading date (check special session e.g. Muhurat)
-2024-05-18,ETERNAL,missing_session_ticker,ticker missing on active market date
+2024-05-18,ETERNAL,not_a_weekday,weekend trading date (check special session e.g. Muhurat)
 2024-05-18,FACT,not_a_weekday,weekend trading date (check special session e.g. Muhurat)
 2024-05-18,FIVESTAR,not_a_weekday,weekend trading date (check special session e.g. Muhurat)
 2024-05-18,GAIL,not_a_weekday,weekend trading date (check special session e.g. Muhurat)
@@ -288,7 +287,6 @@ date,ticker,check,detail
 2025-02-01,TRIDENT,not_a_weekday,weekend trading date (check special session e.g. Muhurat)
 2025-02-01,TTML,not_a_weekday,weekend trading date (check special session e.g. Muhurat)
 2025-02-01,USHAMART,not_a_weekday,weekend trading date (check special session e.g. Muhurat)
-2025-03-18,ETERNAL,zero_volume,zero traded volume; verify holiday or NSE bhavcopy
 2026-02-01,ANANDRATHI,not_a_weekday,weekend trading date (check special session e.g. Muhurat)
 2026-02-01,ASTERDM,not_a_weekday,weekend trading date (check special session e.g. Muhurat)
 2026-02-01,ASTRAL,not_a_weekday,weekend trading date (check special session e.g. Muhurat)

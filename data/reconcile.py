@@ -1,6 +1,6 @@
 """Reconcile missing NSE trading sessions and zero-volume records against NSE bhavcopy."""
 
-from datetime import datetime
+from datetime import date, datetime
 from pathlib import Path
 from typing import Callable
 import pandas as pd
@@ -10,13 +10,16 @@ from data.clean import clean_prices
 from data.config import BHAVCOPY_DIR, CONFIRMED_HOLIDAYS, CONFIRMED_SPECIAL_SESSIONS, STANDARD_COLUMNS
 from data.download import create_nse_session, download_nse_bhavcopy
 
-BhavcopyFetcher = Callable[[datetime.date, list[str] | None], pd.DataFrame]
+BhavcopyFetcher = Callable[[date, list[str] | None], pd.DataFrame]
 
 
 def _default_bhavcopy_fetcher(bhavcopy_dir: Path) -> BhavcopyFetcher:
-    session = create_nse_session()
+    session = None
 
-    def _fetch(d: datetime.date, tickers: list[str] | None) -> pd.DataFrame:
+    def _fetch(d: date, tickers: list[str] | None) -> pd.DataFrame:
+        nonlocal session
+        if session is None and not (bhavcopy_dir / f"{d}.csv").exists():
+            session = create_nse_session()
         return download_nse_bhavcopy(d, tickers=tickers, bhavcopy_dir=bhavcopy_dir, session=session)
 
     return _fetch
@@ -42,21 +45,18 @@ def reconcile_with_bhavcopy(
 
     # 1. Remove confirmed holiday phantom rows and verify any zero-volume dates
     zero_dates = sorted(out.loc[out["volume"] == 0, "date"].unique())
-    dates_to_check = sorted(set(zero_dates) | {d for d in confirmed_holidays if min_date <= d <= max_date})
-
-    removed_holiday_rows = 0
+    holiday_mask = out["date"].isin(confirmed_holidays)
+    removed_holiday_rows = int(holiday_mask.sum())
+    out = out.loc[~holiday_mask].copy()
     fixed_zero_volume = 0
 
-    for d_str in dates_to_check:
+    for d_str in sorted(set(zero_dates) - set(confirmed_holidays)):
         d_obj = datetime.strptime(d_str, "%Y-%m-%d").date()
         bhav = clean_prices(fetcher(d_obj, tickers))
+        bhav = bhav.loc[bhav["date"] == d_str]
         bhav = apply_split_adjustments(bhav, splits_df=splits_df)
-
         if bhav.empty:
-            # Confirmed market holiday (no NSE bhavcopy): drop phantom zero-volume rows
-            drop_mask = (out["date"] == d_str) & ((out["volume"] == 0) | (out["date"].isin(confirmed_holidays)))
-            removed_holiday_rows += int(drop_mask.sum())
-            out = out[~drop_mask].copy()
+            # An unavailable report does not establish a market holiday.
             continue
 
         bhav_by_ticker = bhav.set_index("ticker")
@@ -96,7 +96,7 @@ def reconcile_with_bhavcopy(
         if bhav.empty:
             continue
 
-        bhav = bhav[bhav["ticker"].isin(missing_tickers)].copy()
+        bhav = bhav[(bhav["date"] == d_str) & bhav["ticker"].isin(missing_tickers)].copy()
         if not bhav.empty:
             added_missing_rows += len(bhav)
             added_frames.append(bhav[STANDARD_COLUMNS])

@@ -11,11 +11,23 @@ permissions:
 
 jobs:
   update-prices:
+    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
 
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Check for pending Member 1 work
+        id: branch
+        run: |
+          if git merge-base --is-ancestor origin/member1 HEAD; then
+            echo "ready=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "::notice::Skipping publication until the pending member1 changes are merged."
+          fi
 
       - name: Set up Python
         uses: actions/setup-python@v5
@@ -31,16 +43,18 @@ jobs:
         run: python -m pytest data/tests -v
 
       - name: Run incremental daily update
+        if: steps.branch.outputs.ready == 'true'
         run: python -m data.update
 
-      - name: Commit updated dataset
+      - name: Publish the dataset on member1 for review
+        if: steps.branch.outputs.ready == 'true'
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "github-actions[bot]@users.noreply.github.com"
-          git add data/processed/prices.csv data/processed/flags.csv
+          git add data/processed/prices.csv data/processed/prices.actions.csv data/processed/flags.csv
           if ! git diff --cached --quiet; then
             git commit -m "chore(data): daily prices update"
-            git push
+            git push origin HEAD:refs/heads/member1
           else
             echo "No new price updates to commit."
           fi

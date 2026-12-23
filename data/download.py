@@ -86,6 +86,7 @@ def download_stocks_yfinance(
         end=end,
         group_by="ticker",
         auto_adjust=False,
+        actions=True,
         progress=False,
         threads=True,
     )
@@ -124,7 +125,7 @@ def download_stocks_yfinance(
             }
         )
         df["ticker"] = ticker
-        available = [c for c in STANDARD_COLUMNS if c in df.columns]
+        available = [c for c in [*STANDARD_COLUMNS, "Stock Splits"] if c in df.columns]
         frames.append(df[available])
 
     if not frames:
@@ -132,25 +133,11 @@ def download_stocks_yfinance(
     return pd.concat(frames, ignore_index=True)
 
 
-def download_splits_yfinance(tickers: list[str]) -> pd.DataFrame:
-    """Fetch historical stock split/bonus ratios for tickers from yfinance."""
-    records: list[dict] = []
-    for ticker in tickers:
-        try:
-            splits = yf.Ticker(f"{ticker}.NS").splits
-        except Exception:
-            continue
-        if splits is None or splits.empty:
-            continue
-        for dt, ratio in splits.items():
-            if float(ratio) > 0 and float(ratio) != 1.0:
-                records.append(
-                    {
-                        "date": pd.Timestamp(dt).strftime("%Y-%m-%d"),
-                        "ticker": ticker,
-                        "ratio": float(ratio),
-                    }
-                )
-    if not records:
+def downloaded_splits(raw: pd.DataFrame) -> pd.DataFrame:
+    """Extract split events from the same Yahoo window as the price bars."""
+    if "Stock Splits" not in raw:
         return pd.DataFrame(columns=["date", "ticker", "ratio"])
-    return pd.DataFrame(records).drop_duplicates(subset=["date", "ticker"]).reset_index(drop=True)
+    events = raw.loc[raw["Stock Splits"].fillna(0).ne(0), ["date", "ticker", "Stock Splits"]]
+    events = events.rename(columns={"Stock Splits": "ratio"})
+    events["date"] = pd.to_datetime(events["date"]).dt.strftime("%Y-%m-%d")
+    return events.drop_duplicates(["date", "ticker"])

@@ -1,11 +1,143 @@
 # Singularity backtester
 
-Member 2's Task 01 prototype contains an importable Python package and a smoke
-test. It has no runner or trading logic. No market data or credentials are needed.
+Member 2's local prototype reads price CSVs, builds decision-time snapshots,
+accounts for simulated executions and values holdings at the close.
+It has no strategy or execution engine.
+The examples use synthetic data and virtual cash.
 
-The requested input columns are `date,ticker,open,high,low,close,volume`.
-See the [interface checklist](INTERFACE_CHECKLIST.md) for the exchange contract,
-local proposals and questions awaiting confirmation.
+## Load prices
+
+```python
+from backtester.data_loader import load_prices
+
+bars = load_prices("backtester/tests/fixtures/missing_bar.csv")
+```
+
+Use UTF-8 CSV with this exact header and column order.
+
+```csv
+date,ticker,open,high,low,close,volume
+```
+
+`load_prices(path)` returns a list of immutable `PriceBar` records sorted by date,
+then ticker. It trims surrounding spaces from values and preserves ticker case.
+
+- Dates must be real calendar dates in `YYYY-MM-DD` form. Tickers cannot be blank.
+- All four prices must be positive and finite. Both open and close must lie
+  between low and high, inclusive. Prices are read directly as `Decimal` without
+  rounding, currency conversion or adjustment.
+- Volume is a finite, nonnegative `Decimal`. Values like `0`, `866378.0` and `1.5`
+  retain their precision. The seven-column input excludes `adj_close`.
+- Each date and ticker pair must be unique. A missing bar stays absent. In the
+  example, only AAA has a row on 2024-02-29. No prices are filled in.
+
+Invalid input raises `ValueError` with the original CSV row and reason, counting
+the header as row 1. The source file is opened read-only.
+See the [interface checklist](INTERFACE_CHECKLIST.md) for pending team decisions.
+
+## Decision-time history
+
+Pass the date-ordered output of `load_prices` to `decision_contexts`. Give a
+callback only the resulting `DecisionContext`. The local clock is a session
+date plus a phase. The default `"close"` means the whole session has closed.
+
+```python
+from backtester.data_loader import load_prices
+from backtester.history import decision_contexts
+
+def observe(context):
+    recent = context.history.trailing("BBB", 2)
+    print(context.clock, context.eligible_symbols, [bar.close for bar in recent])
+
+bars = load_prices("backtester/tests/fixtures/decision_history.csv")
+for context in decision_contexts(bars, lookback=2):
+    observe(context)
+```
+
+| Session | Visible at `phase="open"` | Visible at `phase="close"` |
+| --- | --- | --- |
+| 2024-02-28 | No bars | BBB closes at 11 |
+| 2024-02-29 | BBB through Feb 28 | BBB through Feb 29 |
+| 2024-03-01 | BBB through Feb 29 | AAA first appears and BBB retains Feb 29 and Mar 1 |
+
+The local open view withholds the entire current bar, including its opening
+price. A symbol stays eligible after its first completed observation, even
+across gaps. Eligibility here only means that historical data is known.
+
+Both `lookback` and the requested count must be positive integers. History
+returns the most recent available bars up to both limits, oldest first.
+Unknown symbols return an empty tuple. Missing sessions are never filled.
+The iterator keeps bounded windows per symbol and reuses unchanged tuples.
+Saved snapshots contain only immutable observed data, with no link to the
+input iterator, future sessions or mutable engine state.
+
+## Cash and shares
+
+The local portfolio starts with virtual cash and no shares. Supply cash,
+executed price per share and total fee per fill as **Decimal rupees**.
+Construct decimals from text. The portfolio rejects integer paise and floats.
+It uses 64 significant digits and rejects inexact arithmetic before updating
+balances. It preserves sub-paise prices and has no exchange unit conversion.
+
+```python
+from decimal import Decimal
+from backtester.portfolio import Fill, Portfolio
+
+portfolio = Portfolio(Decimal("1000"))
+portfolio.apply_fill(Fill("F001", "AAA", "BUY", 5, Decimal("100"), Decimal("2")))
+portfolio.apply_fill(Fill("F002", "AAA", "SELL", 5, Decimal("120"), Decimal("2")))
+print(portfolio.cash, dict(portfolio.positions))  # 1096 {}
+```
+
+- Only pass completed executions to `apply_fill`. The caller supplies the price,
+  fee and a deterministic ID such as `F001` from the execution sequence. Replays
+  must use the same ID. Separate executions need different IDs even for identical terms.
+- Buys debit quantity times price plus the fee. Sells credit proceeds less the
+  fee. Cash must remain nonnegative, and sales cannot exceed the shares held
+  in that ticker. Quantities are positive whole shares, independent of CSV volume.
+- `positions` is a read-only snapshot of open quantities. A closed ticker has
+  zero shares and disappears from the snapshot. `fills` returns accepted fills
+  in execution order. Rejections leave balances, holdings and used IDs unchanged.
+
+## Daily valuation
+
+Call `value_portfolio` at each observed close after applying only the fills
+known by then. Fills have no timestamps, so the caller controls their timing.
+Pass the previous snapshot from the same run for every day after the first.
+The example below buys five shares at ₹10 and uses the synthetic AAA closes
+of ₹11, ₹12 and ₹13. Equity progresses from ₹1,005 to ₹1,010 to ₹1,015.
+
+```python
+from decimal import Decimal
+from backtester.data_loader import load_prices
+from backtester.history import decision_contexts
+from backtester.portfolio import Fill, Portfolio
+from backtester.valuation import value_portfolio
+
+portfolio = Portfolio(Decimal("1000"))
+portfolio.apply_fill(Fill("F001", "AAA", "BUY", 5, Decimal("10"), Decimal("0")))
+bars = load_prices("backtester/tests/fixtures/missing_bar.csv")
+previous = None
+for context in decision_contexts(bars, lookback=1):
+    previous = value_portfolio(portfolio, context, previous=previous)
+    print(previous.date, previous.equity, previous.cumulative_pnl, previous.daily_return)
+```
+
+Each immutable `DailySnapshot` stores cash and dated marks for open positions.
+Market value sums quantity times close across holdings. Equity adds cash to
+that value. Cash already reflects all fees. With no deposits or withdrawals,
+cumulative P&L equals equity minus starting cash.
+
+The simple return is the equity change divided by previous equity. The first
+period uses starting cash as its base. A zero base yields `None` (undefined).
+Returns are fractions (`0.05` means 5%) and division may round to 64 significant
+digits. If dates are skipped the return spans the gap.
+
+By default a held ticker without today's close raises `MissingValuationError`.
+Opt in with `allow_stale=True` to value it using its latest known earlier close.
+Check `snapshot.stale_symbols` and each position's `mark_date`. There is no age
+limit in this local mode. Stale marks are for reporting only and cannot establish
+tradability. A future close or a missing history still raises an error.
 
 ## PowerShell setup
 
@@ -26,14 +158,17 @@ $TestPython = '.\backtester\.venv\Scripts\python.exe'
 
 ## Offline checks
 
-Run these from the same repository root, including in a new PowerShell session.
-The first pytest run checks the import. The second runs the full checkout's tests.
+Run these from the repository root to check each component and the full suite.
 
 ```powershell
 $TestPython = '.\backtester\.venv\Scripts\python.exe'
 & $TestPython --version
 & $TestPython -B -m pytest --version
 & $TestPython -B -m pytest -p no:cacheprovider -q backtester/tests/test_smoke.py
+& $TestPython -B -m pytest -p no:cacheprovider -q backtester/tests/test_data_loader.py
+& $TestPython -B -m pytest -p no:cacheprovider -v backtester/tests/test_history.py
+& $TestPython -B -m pytest -p no:cacheprovider -q backtester/tests/test_portfolio.py
+& $TestPython -B -m pytest -p no:cacheprovider -q backtester/tests/test_valuation.py
 & $TestPython -B -m pytest -p no:cacheprovider -q
 & $TestPython -B -c "import backtester; print(backtester.__file__)"
 ```

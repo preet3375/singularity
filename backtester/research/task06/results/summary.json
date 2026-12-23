@@ -1,0 +1,31 @@
+{
+  "seed": 606,
+  "rows": 80404,
+  "tickers": 65,
+  "dates": 1237,
+  "duplicates": 0,
+  "universe_difference": [],
+  "invalid_ohlcv": 0,
+  "zero_volume": 136,
+  "direct_loader": "row 1: expected header date,ticker,open,high,low,close,volume",
+  "projected_rows": 80404,
+  "projected_differences": 0,
+  "index_dates": 1241,
+  "additional_equity_dates": [
+    "2024-03-02"
+  ],
+  "reference_dates": 1242,
+  "missing_session_pairs": 390,
+  "extra_pairs": 64,
+  "latest_symbol_entry": "2026-12-17",
+  "in_window_changes": 0,
+  "moves": 7,
+  "flag_keys_identical": true,
+  "flag_return_max_abs_delta": "9.58578567463E-17",
+  "flag_pair_matches": 7,
+  "zero_despite_nse_trades": 72,
+  "sample": {
+    "within tolerance": 19,
+    "unresolved": 1
+  }
+}

@@ -1,0 +1,31 @@
+{
+  "revision": "b87d7968006aa9f300e6fe6d0524ab631c30c961",
+  "python": "3.14.0",
+  "pandas": "3.1.2",
+  "yfinance": "1.9.0",
+  "test_exit": 0,
+  "test_result": "7 passed in 3.27s",
+  "build": {
+    "stocks": 65,
+    "rows": 80404,
+    "date_min": "2021-12-15",
+    "date_max": "2026-12-16",
+    "null_values": 0,
+    "flagged_moves": 7,
+    "large_gaps": 0
+  },
+  "prices.csv": {
+    "original_sha256": "d140f7108b5242b145330628282840ed0335d716ccb8d42f7443433d386fd507",
+    "rebuilt_sha256": "d140f7108b5242b145330628282840ed0335d716ccb8d42f7443433d386fd507",
+    "original_rows": 80404,
+    "rebuilt_rows": 80404,
+    "different_records": 0
+  },
+  "flags.csv": {
+    "original_sha256": "d3514de11c6781e0c4352a2e4dcf3a0a9d95819333adb25b9ca6478e086fadd1",
+    "rebuilt_sha256": "d3514de11c6781e0c4352a2e4dcf3a0a9d95819333adb25b9ca6478e086fadd1",
+    "original_rows": 7,
+    "rebuilt_rows": 7,
+    "different_records": 0
+  }
+}

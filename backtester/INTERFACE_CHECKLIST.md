@@ -19,7 +19,7 @@
   marks are flagged for valuation only. A zero return base gives `None`.
 - The [exchange contract](../exchange/README.md) uses direct Python calls, one symbol
   (default `SING`), integer paise, whole shares and sequence ordering. These facts apply
-  to the exchange. Its [interface tests](../exchange/tests/test_interface.py) expect stubs.
+  to the exchange. Its [interface tests](../exchange/tests/test_interface.py) exercise order management.
 - No organizer rulebook, team interface agreement or AI policy was supplied or found
   on this branch. Organizer approval and AI permissions remain unknown.
 
@@ -40,12 +40,11 @@ These proposals still need team or organizer confirmation.
 
 ## Open questions for Member 1
 
-In the known `origin/member1` snapshot at `b87d796`, `data/README.md` describes
-seven title-case columns. The actual `data/processed/prices.csv` header includes
-`adj_close` before `volume`. The loader accepts the first volume value, `866378.0`,
-but the extra column still prevents loading that export.
+The [archived review](research/task06/README.md) found an extra `adj_close`
+column at `b87d796`. At `e949752` the loader accepted 59,762 rows from 50
+tickers. See the [current review](../research/WEEK1_DATA_REVIEW.md) for open checks.
 
-- [ ] **Input** Has Member 1 supplied the seven-column export without `adj_close`?
+- [x] **Input** The current export has seven columns without `adj_close`.
 - [ ] **Units** What date format, timezone, ticker convention, price scale, precision and volume units should we expect?
 - [ ] **Adjustments** Are OHLC and volume split-adjusted? How should we handle dividends?
 - [ ] **Coverage** Which trading calendar and ticker universe define expected bars? How are duplicates, suspensions, zero volume, gaps and quality flags represented?

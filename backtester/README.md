@@ -1,8 +1,8 @@
 # Singularity backtester
 
 Member 2's local prototype reads price CSVs, builds decision-time snapshots,
-prices individual orders at the next open, accounts for simulated executions
-and values holdings at the close. It has no strategy or backtest loop.
+sizes target positions, settles simulated orders at the next open and values
+holdings at the close. It has no strategy or backtest loop.
 The examples use synthetic data and virtual cash.
 
 ## Load prices
@@ -184,6 +184,60 @@ Check `snapshot.stale_symbols` and each position's `mark_date`. There is no age
 limit in this local mode. Stale marks are for reporting only and cannot establish
 tradability. A future close or a missing history still raises an error.
 
+## Position sizing and rebalancing
+
+At the close, pass a strategy decision to [plan_rebalance](rebalance.py).
+The local adapter accepts one complete long-only target per session.
+
+| Decision | Meaning |
+| --- | --- |
+| `None` | Keep positions unchanged and submit no orders. |
+| `{}` or all zero weights | Target cash and sell every holding. |
+| `{"A": 0.6}` | Target 60% of equity in A and zero in every other holding. Leave the balance in cash. |
+
+Use fractions as `Decimal`, integers or floats (converted through their decimal
+text). Every supplied ticker must already be known, even at zero weight.
+Weights must be finite, nonnegative and sum to at most one. Invalid targets
+raise before any trade. Held symbols and positive targets require that day's
+close. Stale marks cannot size a rebalance.
+
+The planner values existing holdings at the decision close and adds cash.
+For each symbol it floors `equity × weight / close` to whole shares and
+subtracts current shares. Zero changes produce no order. IDs use the decision
+date and ticker, so submit only one plan per close for a given portfolio.
+
+At the next market open, `execute_rebalance` takes actual session dates and
+opening prices. It applies successful sells first, then buys, in ticker order
+within each side. Each `OrderResult` pairs the order with a settled `Fill`
+or a `Rejection`. The portfolio changes only for accepted fills. A missing
+open rejects that order. If a buy including slippage and fees exceeds the
+remaining cash, reject the **whole buy** and continue. No resizing, borrowing
+or retries. A lower open never increases the planned share count.
+
+```python
+from datetime import date
+from decimal import Decimal as D
+from backtester.data_loader import PriceBar
+from backtester.history import decision_contexts
+from backtester.portfolio import Portfolio
+from backtester.rebalance import execute_rebalance, plan_rebalance
+
+day = date(2024, 3, 1)
+bars = [PriceBar(day, ticker, p, p, p, p, D("100"))
+        for ticker, p in [("A", D("100")), ("B", D("50"))]]
+close = next(decision_contexts(bars, lookback=1))
+portfolio = Portfolio(D("1000"))
+orders = plan_rebalance(portfolio, close, {"A": 0.5, "B": 0.5})
+print([(o.ticker, o.quantity) for o in orders])  # [('A', 5), ('B', 10)]
+
+results = execute_rebalance(
+    portfolio, orders, previous_session=day, session=date(2024, 3, 4),
+    opens={"A": D("110"), "B": D("50")}, slippage_bps=0, fee_bps=0,
+)
+print(results[1].outcome)  # Rejection(reason='insufficient cash including fee')
+print(portfolio.cash, dict(portfolio.positions))  # 450 {'A': 5}
+```
+
 ## PowerShell setup
 
 Run from the repository root. This machine has Python 3.14.0 at the path below.
@@ -216,6 +270,7 @@ $TestPython = '.\backtester\.venv\Scripts\python.exe'
 & $TestPython -B -m pytest -p no:cacheprovider -q backtester/tests/test_portfolio.py
 & $TestPython -B -m pytest -p no:cacheprovider -q backtester/tests/test_valuation.py
 & $TestPython -B -m pytest -p no:cacheprovider -q backtester/tests/test_execution.py
+& $TestPython -B -m pytest -p no:cacheprovider -q backtester/tests/test_rebalance.py
 & $TestPython -B -m pytest -p no:cacheprovider -q backtester/tests
 & $TestPython -B -c "import backtester; print(backtester.__file__)"
 ```

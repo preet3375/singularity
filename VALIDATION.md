@@ -103,3 +103,43 @@ passed using the local Task 06 cache. They cover the older sample only.
 Open. No remote checkpoint tag was found on 2026-12-27. Confirm the actual
 submitted revision with the team before tagging. [Bots](bots/README.md) are
 planned and have no implementation results in this checkpoint.
+
+## Week 2
+
+### Task 07 — Fill timing, fees and slippage
+
+- **Date and scope** — 2026-12-27, backtester, Member 2 (Preet Patel).
+  Codex-assisted implementation, tests and documentation. Tested uncommitted
+  changes on top of `089dc99`. Task commit and PR pending.
+- **Change** — [Next-session execution](backtester/README.md#next-session-execution)
+  returns one simulated fill or a reason for rejection. It leaves settlement
+  to the portfolio.
+- **Inputs and assumptions** — Synthetic opens, `single_ticker.csv` and
+  `missing_bar.csv`. The caller supplies adjacent market sessions. A missing
+  open expires the order. Full whole-share fills use Decimal INR, adverse
+  slippage and a separate fee on executed notional. No real orders.
+- **Checks** — Python 3.14.0, from the repository root. Expected all checks
+  to pass. The [execution tests](backtester/tests/test_execution.py) passed
+  **39/39**, backtester **144/144** and repository **255/255** (nested counts).
+
+```powershell
+$P = '.\backtester\.venv\Scripts\python.exe'
+& $P -B -m pytest -p no:cacheprovider -q backtester/tests/test_execution.py
+& $P -B -m pytest -p no:cacheprovider -q backtester/tests
+& .\backtester\research\task06\.venv\Scripts\python.exe -B -m pytest -p no:cacheprovider -q
+```
+
+- **Manual calculation and example rerun** — ₹100 × 10 / 10,000 gives ₹0.10
+  slippage. For three shares, BUY at ₹100.10 gives ₹300.30 gross and SELL
+  at ₹99.90 gives ₹299.70 gross. At 25 bps, dividing each gross by 400 gives
+  fees of ₹0.75075 and ₹0.74925. Running the README example printed both
+  expected prices and fees. The automated test changed the same day's close
+  from ₹90 to ₹115 with identical results. A separate local arithmetic check
+  using Python fractions matched all 216 combinations of side, open, size,
+  slippage and fee rate.
+- **Open issues** — Organizer AI permissions, session calendar, execution
+  timing, expiry, liquidity rules, costs and tick rounding remain unconfirmed.
+  This local policy trusts the supplied market dates and rejects precision
+  loss at 64 significant digits. It does not verify exchange calendars.
+- **Independent review** — Pending @divitsambodhi. Please record the tested
+  revision, your own check, outcome, decision, name and actual review date.

@@ -2,8 +2,71 @@
 
 Member 2's local prototype reads price CSVs, builds decision-time snapshots,
 sizes target positions, settles simulated orders at the next open and values
-holdings at the close. It has no strategy or backtest loop.
+holdings at the close. The local engine accepts a strategy factory.
 The examples use synthetic data and virtual cash.
+
+## Chronological backtest
+
+Call [run_backtest](engine.py) with date-ordered `PriceBar` records and a
+factory that creates a fresh strategy for each run. The engine creates a new
+portfolio with the supplied virtual cash. Keep mutable strategy state inside
+the factory. For a replay, pass the same reusable bars or a new iterator.
+
+Each distinct observed date is one market session. Supply all market sessions
+in order, including special sessions. The engine cannot detect a date missing
+from the entire feed.
+
+1. Attempt the previous close's queued orders once, using only opening prices
+   dated today. Apply successful fills and costs. A missing open rejects the
+   affected order, even when an older bar exists.
+2. Mark current holdings at today's close. A missing held close raises
+   `MissingValuationError`. The engine uses strict valuation.
+3. Call the strategy once with a bounded `DecisionContext` at the close.
+   Return [target weights](#position-sizing-and-rebalancing), `None` to hold,
+   or `{}` to target cash. Queue whole-share deltas for the next market open.
+
+Each entry in `run.sessions` stores the day's `opening_results`, closing
+`snapshot` and orders `queued` at that close. Match opening results to the
+session date via `snapshot.date`. `run.fills` contains settled fills and
+`run.rejections` pairs rejected orders with their reasons. The last close's
+queue becomes `run.expired_orders` without another execution attempt. Any
+remaining holdings keep their final mark. Empty input returns no sessions.
+
+### Three-session example
+
+```python
+from datetime import date
+from decimal import Decimal as D
+from backtester.data_loader import PriceBar
+from backtester.engine import run_backtest
+
+bars = [
+    PriceBar(date(2024, 3, 1), "A", D(95), D(102), D(94), D(100), D(1000)),
+    PriceBar(date(2024, 3, 4), "A", D(100), D(115), D(90), D(110), D(1000)),
+    PriceBar(date(2024, 3, 5), "A", D(120), D(125), D(85), D(90), D(1000)),
+]
+
+def make_script():
+    decisions = iter([{"A": D("0.5")}, {}, {"A": 1}])
+    return lambda context: next(decisions)
+
+run = run_backtest(
+    bars, make_script, starting_cash=D("1000"), lookback=2,
+    slippage_bps=0, fee_bps=0,
+)
+print([day.snapshot.equity for day in run.sessions])
+print([(fill.side, fill.quantity, fill.price) for fill in run.fills])
+print([(order.side, order.quantity) for order in run.expired_orders])
+```
+
+| Date | At the open | Closing equity | Decision at the close |
+| --- | --- | ---: | --- |
+| Mar 1 | No pending order | ₹1,000 | Queue a buy of 5 A at 50% target weight |
+| Mar 4 | Buy 5 at ₹100 | ₹1,050 | Queue an exit at the next open |
+| Mar 5 | Sell 5 at ₹120 | ₹1,100 | A new buy of 12 at the ₹90 close expires |
+
+The example has two fills. A real strategy, official calendar and organizer
+execution rules remain outside this local example.
 
 ## Load prices
 
@@ -271,6 +334,7 @@ $TestPython = '.\backtester\.venv\Scripts\python.exe'
 & $TestPython -B -m pytest -p no:cacheprovider -q backtester/tests/test_valuation.py
 & $TestPython -B -m pytest -p no:cacheprovider -q backtester/tests/test_execution.py
 & $TestPython -B -m pytest -p no:cacheprovider -q backtester/tests/test_rebalance.py
+& $TestPython -B -m pytest -p no:cacheprovider -q backtester/tests/test_engine.py
 & $TestPython -B -m pytest -p no:cacheprovider -q backtester/tests
 & $TestPython -B -c "import backtester; print(backtester.__file__)"
 ```

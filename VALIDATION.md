@@ -179,3 +179,42 @@ $P = '.\backtester\.venv\Scripts\python.exe'
   and positive targets and relies on the caller for adjacent market dates.
 - **Independent review** — Pending @divitsambodhi. Record the revision,
   independent example, actual result, decision, reviewer and review date.
+
+### Task 09 — Chronological backtest loop
+
+- **Date and scope** — 2026-12-27, backtester, Member 2 (Preet Patel).
+  Codex-assisted implementation, tests and documentation. Tested code
+  `776b213` on Task 08 base `0e17e71`. PR pending.
+- **Change** — [Chronological backtest](backtester/README.md#chronological-backtest)
+  creates a new portfolio and calls a strategy factory once per run. Each
+  session attempts prior orders at the open, marks holdings at the close,
+  then calls the strategy with bounded history and queues new orders.
+  Final orders expire separately from opening fills and rejections.
+- **Inputs and assumptions** — Scripted decisions on synthetic daily bars,
+  ₹1,000 virtual cash, two observations per ticker and zero costs for the
+  acceptance example. A separate test uses 10 bps slippage and 25 bps fees.
+- **Checks** — Python 3.14.0 from the repository root. Expected all checks
+  to pass. [Engine tests](backtester/tests/test_engine.py) passed **14/14**,
+  backtester **185/185** and full repository **296/296**. Counts overlap.
+  Tests include no trades, repeat runs, bounded history, missing bars,
+  mixed opening outcomes and end-of-run expiry.
+
+```powershell
+$P = '.\backtester\.venv\Scripts\python.exe'
+& $P -B -m pytest -p no:cacheprovider -q backtester/tests/test_engine.py
+& $P -B -m pytest -p no:cacheprovider -q backtester/tests
+& .\backtester\research\task06\.venv\Scripts\python.exe -B -m pytest -p no:cacheprovider -q
+```
+
+- **Manual calculation and [example](backtester/README.md#three-session-example) rerun**
+  — The first close queues 5 shares and leaves equity at ₹1,000. Buying 5 at
+  ₹100 leaves ₹500 cash. The ₹110 close gives ₹500 + ₹550 = ₹1,050.
+  Selling 5 at the third open for ₹120 gives ₹500 + ₹600 = ₹1,100.
+  The example printed these three equity values and exactly two fills.
+  The final ₹90 close queued 12 shares, all expired without a fill.
+- **Open issues** — The local loop assumes the supplied dates include all
+  market sessions. A missing held close stops the run. The factory must
+  create independent strategy state. The official interface, calendar,
+  timing, costs, missing-price rules and AI permissions remain unconfirmed.
+- **Independent review** — Pending @divitsambodhi. Record the revision,
+  independent calculation, observed result, decision, name and review date.

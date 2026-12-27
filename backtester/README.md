@@ -158,7 +158,8 @@ $TestPython = '.\backtester\.venv\Scripts\python.exe'
 
 ## Offline checks
 
-Run these from the repository root to check each component and the full suite.
+Run these from the repository root to check the backtester. For the combined
+suite, follow the [shared setup](../README.md#run-tests) with data dependencies.
 
 ```powershell
 $TestPython = '.\backtester\.venv\Scripts\python.exe'
@@ -169,12 +170,11 @@ $TestPython = '.\backtester\.venv\Scripts\python.exe'
 & $TestPython -B -m pytest -p no:cacheprovider -v backtester/tests/test_history.py
 & $TestPython -B -m pytest -p no:cacheprovider -q backtester/tests/test_portfolio.py
 & $TestPython -B -m pytest -p no:cacheprovider -q backtester/tests/test_valuation.py
-& $TestPython -B -m pytest -p no:cacheprovider -q
+& $TestPython -B -m pytest -p no:cacheprovider -q backtester/tests
 & $TestPython -B -c "import backtester; print(backtester.__file__)"
 ```
 
 The smoke test derives the expected path from the test file's location. The
 printed path should point to this checkout's `backtester\__init__.py`.
 
-Verified locally with pytest 9.2.0. If the team adds shared development
-dependencies, consider listing pytest there. The package has no runtime dependencies.
+Verified locally with pytest 9.2.0. The backtester has no third-party runtime dependencies.

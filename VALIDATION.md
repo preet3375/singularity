@@ -1,0 +1,105 @@
+# Singularity validation log
+
+Append evidence for each scoped PR and collect signed decisions at each
+checkpoint. The builder records what they ran. The independent validator
+records what they personally checked, including failures and retests.
+Keep earlier entries when results change.
+
+## Entry template
+
+Copy this block under the relevant week. Use the tested code revision and
+link the PR when available. Sign only your own review on its actual date.
+
+```markdown
+### Task NN — short title
+
+- Date, component, author, tested commit and PR — ...
+- Change and README link — ...
+- Inputs and assumptions — fixture or dataset revision, settings, seed if relevant
+- Checks — exact commands, expected result, observed result and counts
+- Issues and evidence — links, limitations, fixes and retest results
+- Independent review — pending @validator
+  Reviewer adds tested revision, independent check, result, decision, name and date.
+```
+
+For an audit bug, link its issue, fix PR and retest. For a data flag, record
+date, ticker, check and action in the detailed log, then link it here.
+
+## Week 1 retrospective
+
+Recorded **2026-12-27** against `main` at `e949752`. These checks were rerun
+after the merges. The approval links below are historical GitHub reviews.
+The checkpoint signatures remain open.
+
+| Scope | PR and reviewed commit | Recorded GitHub approval | Assigned validator |
+| --- | --- | --- | --- |
+| Exchange setup | [#2](https://github.com/preet3375/singularity/pull/2) · `fdc1d51` | [Preet](https://github.com/preet3375/singularity/pull/2#pullrequestreview-6385271805) | Chintan |
+| Backtester setup | [#3](https://github.com/preet3375/singularity/pull/3) · `76141d2` | [Divit](https://github.com/preet3375/singularity/pull/3#pullrequestreview-6390453702) | Divit |
+| Exchange engine | [#4](https://github.com/preet3375/singularity/pull/4) · `91dc4d0` | [Preet](https://github.com/preet3375/singularity/pull/4#pullrequestreview-6390494126) | Chintan |
+| Data pipeline | [#5](https://github.com/preet3375/singularity/pull/5) · `f7bfaa2` | [Preet](https://github.com/preet3375/singularity/pull/5#pullrequestreview-6430725896) | Preet |
+| Data fixes by Preet | [#6](https://github.com/preet3375/singularity/pull/6) · `67d95b2` | [Divit](https://github.com/preet3375/singularity/pull/6#pullrequestreview-6475654842) | Preet authored this change. Keep independent review by another member. |
+| Backtester and data review | [#7](https://github.com/preet3375/singularity/pull/7) · `a8b1f9b` | [Divit](https://github.com/preet3375/singularity/pull/7#pullrequestreview-6475659896) | Divit for engine, Chintan for research |
+
+### Local rerun
+
+From the repository root with Python 3.14.0 and pytest 9.2.0 in the existing
+Task 06 environment. A fresh environment can use the [shared setup](README.md#run-tests).
+
+```powershell
+$P = '.\backtester\research\task06\.venv\Scripts\python.exe'
+& $P -B -m pytest -p no:cacheprovider -q backtester/tests
+& $P -B -m pytest -p no:cacheprovider -q exchange/tests
+& $P -B -m pytest -p no:cacheprovider -q data/tests
+& $P -m pytest -q
+& $P -B backtester/research/task06/check_review.py -v
+& $P -B -c "from backtester.data_loader import load_prices; b=load_prices('data/processed/prices.csv'); print(len(b),len({x.ticker for x in b}),len({x.date for x in b}),b[0].date,b[-1].date)"
+```
+
+All **216** discovered tests passed. The separate four archived review checks
+passed using the local Task 06 cache. They cover the older sample only.
+
+### Week 1 data
+
+- [Data pipeline](data/README.md) · Chintan, with follow-up changes by Preet.
+  **18 tests passed** for parsing, cleaning, adjustment, reconciliation,
+  universe selection, validation and daily updates.
+- The [archived review](backtester/research/task06/README.md) tested `b87d796`
+  with 65 tickers. Its sample had 18 direct matches, one bonus-adjusted
+  match and an unresolved ITC difference. Preserve the [findings](backtester/research/task06/ISSUES.md)
+  with that revision.
+- At `e949752` the unchanged loader accepted the seven-column export directly.
+  **59,762 rows, 50 tickers, 1,241 observed dates**, 2021-12-20 through
+  2026-12-18. Tickers matched `data/tickers.txt`. No duplicate keys,
+  invalid OHLCV or zero volumes were found.
+- [Flags](data/processed/flags.csv) include 340 weekend rows, 46 gap flags
+  and two large moves. Both move keys matched a recalculation. The
+  [actions file](data/processed/prices.actions.csv) contains only a header.
+  These results leave session completeness and adjustment history open.
+- **Pending Preet** for Member 1's work. Complete the [current worksheet](research/WEEK1_DATA_REVIEW.md),
+  including the rebuild, flag dispositions, 20 independent comparisons and
+  one real hand calculation. **Pending independent confirmation** of the
+  checks on Preet's own changes in #6. Record the reviewer and scope here.
+
+### Week 1 backtester
+
+- [Tasks 01–05](backtester/README.md) · Preet · **105 tests passed** for
+  package setup, strict loading, decision-time visibility, accounting and
+  close valuation. Execution timing and costs remain [provisional](backtester/INTERFACE_CHECKLIST.md).
+- **Pending Divit** for the dated engine checkpoint entry. Include one
+  independent case, such as checking that an open decision sees no same-day close.
+- **Pending Chintan** for the research evidence in Task 06. Record any
+  corrections separately from Preet's review of the data.
+
+### Week 1 exchange
+
+- [Exchange](exchange/README.md) · Divit · **93 tests passed** for models,
+  the order book, matching, settlement, the public interface and integration.
+- **Pending Chintan** for the assigned exchange review. Check price-time
+  priority and balances after a partial fill and cancellation. Record the
+  revision, observed outcome, decision, name and date.
+
+### Week 1 checkpoint
+
+Open. No remote checkpoint tag was found on 2026-12-27. Confirm the actual
+submitted revision with the team before tagging. [Bots](bots/README.md) are
+planned and have no implementation results in this checkpoint.

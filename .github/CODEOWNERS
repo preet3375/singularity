@@ -1,2 +1,9 @@
-# Map each component folder to its validator (not its builder).
+# Component validators. Update only when paths, assignments or handles change.
 /data/ @preet3375
+/backtester/ @divitsambodhi
+/exchange/ @Chintan-Makvana
+/bots/ @preet3375
+/research/ @Chintan-Makvana
+
+# The original Task 06 review lives under the engine folder.
+/backtester/research/ @Chintan-Makvana

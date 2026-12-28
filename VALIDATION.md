@@ -261,3 +261,46 @@ $P = '.\backtester\.venv\Scripts\python.exe'
   identified by the caller when the factory name alone is ambiguous.
 - **Independent review** — Pending @divitsambodhi. Record the tested revision,
   independent replay, result, decision, name and actual review date.
+
+### Task 11 — Look-ahead and regression tests
+
+- **Date and scope** — 2026-12-28, backtester, Member 2 (Preet Patel).
+  Codex-assisted tests and documentation. Tested revision `62e65a9` on
+  Task 10 base `a5411d3`. PR pending.
+- **Change** — [Look-ahead checks](backtester/README.md#look-ahead-regression-checks)
+  compare callback history and targets, orders, opening outcomes, holdings,
+  cash, equity and exported ledger events through the March 15 close.
+- **Inputs and assumptions** — [Synthetic CSV](backtester/tests/fixtures/lookahead.csv),
+  seven sessions, ₹1,000 virtual cash, three observations of warm-up.
+  Compared the base with its five-session prefix and with later OHLC
+  multiplied by 1,000,000 for A and 0.000001 for B. FUTURE first appeared
+  on March 18. A separate close edit ran at zero costs and at 10 bps
+  slippage with 25 bps fees.
+- **Checks** — Python 3.14.0, pytest 9.2.0, from the repository root.
+  Expected all overlapping events to agree and the deliberately wrong fill
+  to trigger an assertion. [Actual pytest output](backtester/tests/evidence/task11-pytest.txt)
+  records **7/7** [Task 11 cases](backtester/tests/test_lookahead.py),
+  **200/200** backtester tests and **311/311** repository tests. Counts overlap.
+
+```powershell
+$P = '.\backtester\.venv\Scripts\python.exe'
+& $P -B -m pytest -p no:cacheprovider -v --no-header --color=no backtester/tests/test_lookahead.py
+& $P -B -m pytest -p no:cacheprovider -q backtester/tests
+& .\backtester\research\task06\.venv\Scripts\python.exe -B -m pytest -p no:cacheprovider -q
+```
+
+- **Manual check** — At zero costs, five A at the ₹100 open left ₹500.
+  Changing the March 14 close from ₹110 to ₹70 kept the buy identical
+  and moved closing equity from ₹1,050 to ₹850 as expected. B's missing
+  open produced one rejection. A test-only copy priced the buy at ₹110,
+  and the comparison caught the March 14 opening mismatch.
+- **Cutoff** — At the original March 15 close, ₹620 cash plus four shares
+  at ₹90 gave ₹980. All three runs queued the same four-share sell.
+  Only the prefix's artificial expiry row was excluded because its input
+  ends before the next open. The base sale filled at ₹95 on March 18.
+  Repeating the full run after the prefix reproduced the same trace and result.
+- **Limitations** — No engine defect surfaced in these cases. The synthetic
+  checks assume observed sessions and the local missing-bar and timing rules.
+  Official calendar, graded interface and AI policy remain unconfirmed.
+- **Independent review** — Pending @divitsambodhi. Record the revision,
+  your own checks, outcome, decision, name and review date.

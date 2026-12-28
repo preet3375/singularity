@@ -1,6 +1,8 @@
 """Chronological, in-memory simulation over observed market sessions."""
 
-from collections.abc import Callable, Iterable, Mapping
+import hashlib
+import json
+from collections.abc import Callable, Iterable, Iterator, Mapping
 from dataclasses import dataclass
 from decimal import Decimal
 
@@ -16,6 +18,15 @@ Strategy = Callable[[DecisionContext], Mapping[str, Decimal | int | float] | Non
 
 
 @dataclass(frozen=True, slots=True)
+class RunConfig:
+    starting_cash: Decimal
+    lookback: int
+    slippage_bps: Decimal | int
+    fee_bps: Decimal | int
+    strategy_id: str
+
+
+@dataclass(frozen=True, slots=True)
 class SessionResult:
     """Orders attempted at this open, closing valuation and new orders, in order."""
 
@@ -27,6 +38,13 @@ class SessionResult:
 @dataclass(frozen=True, slots=True)
 class BacktestResult:
     sessions: tuple[SessionResult, ...]
+    config: RunConfig
+    input_sha256: str
+
+    @property
+    def daily(self) -> tuple[DailySnapshot, ...]:
+        """Dated balances, marks, equity, cumulative P&L and fractional returns."""
+        return tuple(day.snapshot for day in self.sessions)
 
     @property
     def fills(self) -> tuple[Fill, ...]:
@@ -72,6 +90,7 @@ def run_backtest(
     lookback: int,
     slippage_bps: Decimal | int,
     fee_bps: Decimal | int,
+    strategy_id: str | None = None,
 ) -> BacktestResult:
     """Run one fresh strategy and portfolio over date-ordered bars.
 
@@ -83,8 +102,25 @@ def run_backtest(
     if not callable(strategy):
         raise TypeError("strategy_factory must return a callable strategy")
 
+    if strategy_id is None:
+        strategy_id = getattr(strategy_factory, "__qualname__", type(strategy_factory).__qualname__)
+    if not isinstance(strategy_id, str) or not strategy_id.strip():
+        raise ValueError("strategy_id must be a nonblank string")
+    config = RunConfig(starting_cash, lookback, slippage_bps, fee_bps, strategy_id)
+    digest = hashlib.sha256()
+
+    def observed_bars() -> Iterator[PriceBar]:
+        # Hash the actual stream without rereading it or exposing future rows.
+        for bar in bars:
+            numbers = (bar.open, bar.high, bar.low, bar.close, bar.volume)
+            # Decimal exponent case otherwise depends on the caller's context.
+            row = [bar.date.isoformat(), bar.ticker, *(str(n).upper() for n in numbers)]
+            line = json.dumps(row, ensure_ascii=False, separators=(",", ":"))
+            digest.update((line + "\n").encode("utf-8"))
+            yield bar
+
     sessions: list[SessionResult] = []
-    for context in decision_contexts(bars, lookback=lookback, phase="close"):
+    for context in decision_contexts(observed_bars(), lookback=lookback, phase="close"):
         prior = sessions[-1] if sessions else None
         results = ()
         if prior and prior.queued:
@@ -103,4 +139,4 @@ def run_backtest(
         queued = plan_rebalance(portfolio, context, weights)
         sessions.append(SessionResult(results, snapshot, queued))
 
-    return BacktestResult(tuple(sessions))
+    return BacktestResult(tuple(sessions), config, digest.hexdigest())

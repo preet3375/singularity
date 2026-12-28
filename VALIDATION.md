@@ -143,3 +143,39 @@ $P = '.\backtester\.venv\Scripts\python.exe'
   loss at 64 significant digits. It does not verify exchange calendars.
 - **Independent review** — Pending @divitsambodhi. Please record the tested
   revision, your own check, outcome, decision, name and actual review date.
+
+### Task 08 — Position sizing and rebalancing
+
+- **Date and scope** — 2026-12-27, backtester, Member 2 (Preet Patel).
+  Codex-assisted code, tests and documentation. Tested implementation
+  `d2d6b8d` on Task 07 base `0ddbf5e`. PR pending.
+- **Change** — [Position sizing and rebalancing](backtester/README.md#position-sizing-and-rebalancing)
+  converts a complete target into whole-share deltas using current close equity
+  and prices. `None` skips trading. An empty mapping targets all cash.
+- **Inputs and assumptions** — Synthetic bars and virtual INR. One long-only
+  decision per close. At the next supplied market open, settle sells before
+  buys in ticker order. Reject an unaffordable buy in full and continue.
+  Missing or rejected sales contribute no cash.
+- **Checks** — Python 3.14.0 from the repository root. Expected no failures.
+  [Task 08](backtester/tests/test_rebalance.py) passed **27/27**, backtester
+  **171/171**, full repository **282/282**. Counts overlap.
+
+```powershell
+$P = '.\backtester\.venv\Scripts\python.exe'
+& $P -B -m pytest -p no:cacheprovider -q backtester/tests/test_rebalance.py
+& $P -B -m pytest -p no:cacheprovider -q backtester/tests
+& .\backtester\research\task06\.venv\Scripts\python.exe -B -m pytest -p no:cacheprovider -q
+```
+
+- **Manual calculation and README rerun** — ₹1,000 split equally gives
+  ₹500 / ₹100 = 5 A and ₹500 / ₹50 = 10 B. With zero costs, A opening
+  at ₹110 uses ₹550. B needs ₹500 and only ₹450 remains. The example
+  printed the expected orders, an insufficient-cash rejection for B
+  and ₹450 cash with 5 A. The fee boundary test also settled 10 A at
+  ₹100.10 plus ₹2.5025 in fees from ₹1,003.5025, leaving exactly zero.
+- **Open issues** — The strategy contract, eligible universe, session calendar,
+  missing-price policy, rounding, fees, gap handling and organizer AI rules
+  remain unconfirmed. The prototype requires current marks for held symbols
+  and positive targets and relies on the caller for adjacent market dates.
+- **Independent review** — Pending @divitsambodhi. Record the revision,
+  independent example, actual result, decision, reviewer and review date.

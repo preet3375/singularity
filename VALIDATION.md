@@ -218,3 +218,46 @@ $P = '.\backtester\.venv\Scripts\python.exe'
   timing, costs, missing-price rules and AI permissions remain unconfirmed.
 - **Independent review** — Pending @divitsambodhi. Record the revision,
   independent calculation, observed result, decision, name and review date.
+
+### Task 10 — Trade ledger and result files
+
+- **Date and scope** — 2026-12-28, backtester, Member 2 (Preet Patel).
+  Codex-assisted code, tests and documentation. Tested implementation
+  `2bc0935` on Task 09 base `09e8fe4`. PR pending.
+- **Change** — [Run results and export](backtester/README.md#trade-ledger-and-result-files)
+  preserve the engine settings and streamed input hash. A new directory
+  receives daily balances, positions, order outcomes and a JSON manifest.
+- **Inputs and assumptions** — Scripted three-session bars, virtual ₹1,000,
+  lookback 2, zero costs for the acceptance example. Times use date plus
+  open or close. The hash covers the ordered parsed bars. Generated sample
+  files stay local under `backtester/runs/`.
+- **Checks** — Python 3.14.0 from the repository root. Expected all checks
+  to pass. [Export](backtester/tests/test_export.py) and
+  [independent replay](backtester/tests/test_reconciliation.py) **8/8**,
+  backtester **193/193**, full repository **304/304**. Counts overlap.
+
+```powershell
+$P = '.\backtester\.venv\Scripts\python.exe'
+& $P -B -m pytest -p no:cacheprovider -q backtester/tests/test_export.py backtester/tests/test_reconciliation.py
+& $P -B -m pytest -p no:cacheprovider -q backtester/tests
+& .\backtester\research\task06\.venv\Scripts\python.exe -B -m pytest -p no:cacheprovider -q
+```
+
+- **Manual check** — Ran the README example and reloaded the saved files.
+  The first ₹1,000 close was unchanged. Buying five at ₹100 left ₹500.
+  The ₹110 mark added ₹550 for ₹1,050 equity. Selling five at ₹120 gave
+  ₹1,100 cash and no holdings. The ledger showed two fills and an expired
+  12-share buy. Total fees were zero.
+- **Reconciliation** — Starting only from the manifest and CSVs, the test
+  replayed filled orders with separate arithmetic. Cash, quantities, marked
+  values, equity, P&L and fees matched exactly. Fractional returns used
+  `1e-63` relative tolerance for 64-digit division. With 10 bps slippage
+  and 25 bps fees the replay ended at ₹1,096.15025 with ₹2.74975 in fees.
+  A rejected buy left ₹475 and five shares unchanged. A no-trade ledger
+  retained its header. Repeated exports were byte-identical and an existing
+  directory was refused without modifying its files.
+- **Open issues** — Local schema, precision, calendar, timing, costs and
+  organizer AI rules remain unconfirmed. Strategy parameters must be
+  identified by the caller when the factory name alone is ambiguous.
+- **Independent review** — Pending @divitsambodhi. Record the tested revision,
+  independent replay, result, decision, name and actual review date.

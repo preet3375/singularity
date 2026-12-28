@@ -1,8 +1,8 @@
 # Singularity backtester
 
 Member 2's local prototype reads price CSVs, builds decision-time snapshots,
-accounts for simulated executions and values holdings at the close.
-It has no strategy or execution engine.
+prices individual orders at the next open, accounts for simulated executions
+and values holdings at the close. It has no strategy or backtest loop.
 The examples use synthetic data and virtual cash.
 
 ## Load prices
@@ -70,6 +70,51 @@ Unknown symbols return an empty tuple. Missing sessions are never filled.
 The iterator keeps bounded windows per symbol and reuses unchanged tuples.
 Saved snapshots contain only immutable observed data, with no link to the
 input iterator, future sessions or mutable engine state.
+
+## Next-session execution
+
+The [Task 07 policy](execution.py) prices one whole-share `CloseOrder` from
+one `OpeningEvent`. The caller supplies the current market session and the
+immediately preceding **market** session, even if that ticker missed a bar.
+The decision date must equal the previous session and precede the opening.
+Use the actual session calendar, including holidays and special sessions.
+The function never generates dates or sees a daily close.
+
+Pass `open_price=None` when the symbol is missing at the eligible open.
+This returns a `Rejection` with a reason. A later session cannot revive that
+order. Pass `event=None` if no opening event exists. Never use a stale mark.
+
+```python
+from datetime import date
+from decimal import Decimal
+from backtester.execution import CloseOrder, OpeningEvent, Rejection, execute_at_open
+
+friday = date(2024, 3, 8)
+monday = date(2024, 3, 11)
+event = OpeningEvent(friday, monday, "AAA", Decimal("100"))
+for side in ("BUY", "SELL"):
+    order = CloseOrder("O-" + side, friday, "AAA", side, 3)
+    result = execute_at_open(order, event, slippage_bps=10, fee_bps=25)
+    if isinstance(result, Rejection):
+        print(result.reason)
+    else:
+        print(side, f"{result.price:.2f}", f"{result.fee:.5f}")
+# BUY 100.10 0.75075
+# SELL 99.90 0.74925
+```
+
+These are independent synthetic examples. Both cost inputs are required per
+execution. Use integer or `Decimal` basis points from 0 up to but excluding
+10,000. One basis point is 0.01%. A buy adds slippage to the open and a sell
+subtracts it. The fee is `executed price × shares × fee_bps / 10000`.
+Only the example display rounds. The policy rejects invalid inputs and
+inexact arithmetic under the portfolio's 64-digit Decimal precision.
+
+A successful result is a [Fill](portfolio.py) with the order ID as its stable
+fill ID. Retain the event date separately. Only `Portfolio.apply_fill` checks
+balances and settles it. This local policy assumes a full fill at a valid
+positive open, with no volume filter, partial fills or tick rounding.
+Official timing, cost and missing-bar rules remain [open](INTERFACE_CHECKLIST.md).
 
 ## Cash and shares
 
@@ -170,6 +215,7 @@ $TestPython = '.\backtester\.venv\Scripts\python.exe'
 & $TestPython -B -m pytest -p no:cacheprovider -v backtester/tests/test_history.py
 & $TestPython -B -m pytest -p no:cacheprovider -q backtester/tests/test_portfolio.py
 & $TestPython -B -m pytest -p no:cacheprovider -q backtester/tests/test_valuation.py
+& $TestPython -B -m pytest -p no:cacheprovider -q backtester/tests/test_execution.py
 & $TestPython -B -m pytest -p no:cacheprovider -q backtester/tests
 & $TestPython -B -c "import backtester; print(backtester.__file__)"
 ```

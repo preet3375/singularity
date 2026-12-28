@@ -32,7 +32,9 @@ def _ledger_row(
     )
 
 
-def export_run(run: BacktestResult, directory: str | Path) -> Path:
+def export_run(
+    run: BacktestResult, directory: str | Path, *, scenario: dict[str, str] | None = None
+) -> Path:
     """Create a new run directory. A complete export has a manifest written last."""
     target = Path(directory)
     target.mkdir(parents=True, exist_ok=False)
@@ -102,6 +104,8 @@ def export_run(run: BacktestResult, directory: str | Path) -> Path:
         "sessions": len(run.sessions),
         "total_fees": str(total_fees).upper(),
     }
+    if scenario is not None:
+        manifest["scenario"] = scenario
     with (target / "manifest.json").open("x", encoding="utf-8", newline="") as output:
         json.dump(manifest, output, indent=2, sort_keys=True)
         output.write("\n")

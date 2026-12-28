@@ -68,6 +68,64 @@ print([(order.side, order.quantity) for order in run.expired_orders])
 The example has two fills. A real strategy, official calendar and organizer
 execution rules remain outside this local example.
 
+## Trade ledger and result files
+
+`run.daily` returns immutable dated snapshots with cash, positions, marks,
+market value, equity, daily return and cumulative P&L. `run.config` records the
+settings used by the engine. For a parameterized strategy, pass a stable
+`strategy_id` including its version and settings to `run_backtest`. The default
+is the factory's qualified name. The engine cannot infer hidden strategy state.
+
+Continue the three-session example above to save and reload a run. The
+`backtester/runs/` directory is ignored by Git. Choose a new directory
+each time. [export_run](export.py) raises `FileExistsError` if
+the destination already exists, even if empty. The manifest is written after
+all three tables. Treat a missing or unreadable manifest as an incomplete run.
+
+```python
+import csv
+import json
+from pathlib import Path
+from backtester.export import export_run
+
+folder = export_run(run, Path("backtester/runs/three-session-01"))
+with (folder / "daily.csv").open(encoding="utf-8", newline="") as source:
+    print([D(row["equity"]) for row in csv.DictReader(source)])
+with (folder / "ledger.csv").open(encoding="utf-8", newline="") as source:
+    print([row["status"] for row in csv.DictReader(source)])
+print(json.loads((folder / "manifest.json").read_text(encoding="utf-8"))["total_fees"])
+```
+
+The example reloads ₹1,000, ₹1,050 and ₹1,100. The two fills and one expired
+buy appear in that order. Total fees are zero.
+
+| File | Contents |
+| --- | --- |
+| `daily.csv` | One row per observed close with cash, market value, equity, fractional return, daily and cumulative P&L, and that session's fees. |
+| `positions.csv` | One row per open ticker at each close, sorted by date and ticker. Includes whole shares, mark date, close and market value. Cash-only dates have no rows. |
+| `ledger.csv` | One outcome per order, in execution order followed by final expiries. Includes decision, attempt and fill dates and phases, order ID, ticker, side, requested quantity, execution price, fee, status and reason. |
+| `manifest.json` | Schema version, input SHA-256, engine configuration, assumptions, session count and total fees in virtual INR. |
+
+Times use dates and market phases. A decision occurs at `close` and an
+attempt at the next `open`. Only `filled` orders have a fill date, fill phase
+and price. A `rejected` order retains its attempted open. An `expired` order
+has no attempt. Both carry a reason, zero fee and no balance change.
+When there are no orders, the ledger still has its header.
+
+**Precision and replay.** Files use UTF-8 and LF. Decimal text preserves the
+engine's values without additional rounding. Read it with `Decimal`. A blank
+return means a zero base. The [independent replay](tests/test_reconciliation.py)
+uses 100-digit arithmetic and zero tolerance for cash, quantities, marks,
+equity, P&L and fees. Only returns permit relative error up to `1e-63`
+because division rounds to 64 significant digits. Zero returns must match exactly.
+
+**Input identity.** `run.input_sha256` hashes the ordered parsed bars as they
+are consumed, independent of CSV line endings and file paths. Each bar is one
+compact UTF-8 JSON array of seven strings in loader column order followed by
+LF. Dates use ISO format. Decimal strings preserve scale and use uppercase E
+when exponential. No source header, wall-clock time or output path enters the
+hash. To compare raw files byte for byte, compute separate file hashes.
+
 ## Load prices
 
 ```python
@@ -335,6 +393,7 @@ $TestPython = '.\backtester\.venv\Scripts\python.exe'
 & $TestPython -B -m pytest -p no:cacheprovider -q backtester/tests/test_execution.py
 & $TestPython -B -m pytest -p no:cacheprovider -q backtester/tests/test_rebalance.py
 & $TestPython -B -m pytest -p no:cacheprovider -q backtester/tests/test_engine.py
+& $TestPython -B -m pytest -p no:cacheprovider -q backtester/tests/test_export.py backtester/tests/test_reconciliation.py
 & $TestPython -B -m pytest -p no:cacheprovider -q backtester/tests
 & $TestPython -B -c "import backtester; print(backtester.__file__)"
 ```

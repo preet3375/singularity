@@ -5,6 +5,91 @@ sizes target positions, settles simulated orders at the next open and values
 holdings at the close. The local engine accepts a strategy factory.
 The examples use synthetic data and virtual cash.
 
+## Local scenario runner
+
+No organizer entry point is available. This provisional [CLI](runner.py)
+uses virtual INR and two toy strategies. The 30 organizer scenarios remain
+hidden. Run from the repository root after [setup](#powershell-setup).
+
+Repeat `--case ID CSV START END STRATEGY` for a batch. Each case validates
+the [whole CSV](#load-prices) before selecting observed dates in the inclusive
+`YYYY-MM-DD` range. History starts empty at the first selected session.
+A reversed or empty range fails. Each case creates a fresh strategy, portfolio
+and output directory. IDs must start with an ASCII letter or digit and can
+then include letters, digits, underscores and hyphens. Use unique IDs ignoring
+case. Existing case directories are never overwritten.
+
+- `cash` makes no decisions. `equal90` splits 9,000 basis points across
+  tickers with a bar at that close, rounding each weight down to whole
+  basis points. Leftover cash stays idle. Existing valuation, next-open
+  execution and expiry rules apply.
+- All cases share positive starting `--cash`, positive integer `--lookback`,
+  finite `--slippage-bps` and `--fee-bps` in [0, 10000) and `--data-kind`
+  (`synthetic` for generated inputs or `local` for local historical data).
+  Use separate invocations for different settings or data kinds.
+- Standard output has one JSON line per case in input order. Success includes
+  the output path, counts and final equity as decimal text. Failure includes
+  a reason. Exit codes are `0` for all successful, `1` for any case failure
+  and `2` for invalid CLI syntax before batch processing. A rejected trade
+  within a completed simulation is a ledger event.
+- Each success writes the [four run files](#trade-ledger-and-result-files)
+  under `OUTPUT/ID`. Keep each set together. The manifest's `scenario` field
+  records the ID, input kind and requested dates. Treat interrupted writes
+  as incomplete and use a new ID or output path to retry.
+
+### Synthetic mixed batch
+
+Use fresh paths under the ignored `backtester/runs/` directory for each
+example and change the directory names on repeat runs.
+
+```powershell
+$P = '.\backtester\.venv\Scripts\python.exe'
+$Csv = 'backtester/tests/fixtures/single_ticker.csv'
+$Out = 'backtester/runs/task12-batch'
+$Options = @('--data-kind','synthetic','--cash','1000','--lookback','2','--slippage-bps','0','--fee-bps','0')
+& $P -B -m backtester.runner @Options --output $Out `
+    --case trade $Csv 2024-02-29 2024-03-01 equal90 `
+    --case bad $Csv 2024-03-01 2024-02-29 cash `
+    --case idle $Csv 2024-02-28 2024-03-01 cash
+$LASTEXITCODE
+Get-Content "$Out/trade/daily.csv","$Out/idle/daily.csv"
+Test-Path "$Out/bad"
+```
+
+Expect success, failure (dates reversed), success, then exit code `1`.
+`trade` finishes at ₹1,112.50, `idle` stays at ₹1,000 and `Test-Path`
+returns `False`. For a single case pass only the first `--case` with a
+fresh output path.
+
+### Synthetic runtime check
+
+[The benchmark](benchmark.py) writes 30 synthetic tickers for 1,250 weekdays
+from 2020-01-06 through 2024-10-18, without holiday adjustments or randomness.
+It runs `equal90` once with ₹1,000,000 virtual cash, lookback 20, 10 bps
+slippage and 5 bps fees. `perf_counter` measures the runner from argument
+parsing through CSV validation, simulation, export and JSON status. CSV
+generation, interpreter startup and measurement reporting are excluded.
+
+```powershell
+$P = '.\backtester\.venv\Scripts\python.exe'
+& $P -B -m backtester.benchmark --output backtester/runs/task12-synthetic
+```
+
+The new directory contains `synthetic.csv`, `synthetic30/` and
+`measurement.json` with machine context, arguments, row count and seconds.
+For an optional separate profile, use the same input and compare all four
+file hashes. Profiling adds overhead. See [Task 12 validation](../VALIDATION.md#task-12--scenario-runner-and-runtime-check)
+for the synthetic measurements and limitations.
+
+```powershell
+$D = 'backtester/runs/task12-synthetic'
+& $P -B -m cProfile -o "$D/synthetic.prof" -m backtester.runner --case synthetic30 "$D/synthetic.csv" 2020-01-06 2024-10-18 equal90 --output "$D/profile" --data-kind synthetic --cash 1000000 --lookback 20 --slippage-bps 10 --fee-bps 5
+& $P -B -c "import pstats; pstats.Stats('$D/synthetic.prof').strip_dirs().sort_stats('cumulative').print_stats(22)"
+foreach ($f in 'daily.csv','positions.csv','ledger.csv','manifest.json') {
+    (Get-FileHash "$D/synthetic30/$f").Hash -eq (Get-FileHash "$D/profile/synthetic30/$f").Hash
+}
+```
+
 ## Chronological backtest
 
 Call [run_backtest](engine.py) with date-ordered `PriceBar` records and a
@@ -424,6 +509,7 @@ $TestPython = '.\backtester\.venv\Scripts\python.exe'
 & $TestPython -B -m pytest -p no:cacheprovider -q backtester/tests/test_engine.py
 & $TestPython -B -m pytest -p no:cacheprovider -q backtester/tests/test_export.py backtester/tests/test_reconciliation.py
 & $TestPython -B -m pytest -p no:cacheprovider -v --no-header --color=no backtester/tests/test_lookahead.py
+& $TestPython -B -m pytest -p no:cacheprovider -q backtester/tests/test_runner.py
 & $TestPython -B -m pytest -p no:cacheprovider -q backtester/tests
 & $TestPython -B -c "import backtester; print(backtester.__file__)"
 ```

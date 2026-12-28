@@ -304,3 +304,60 @@ $P = '.\backtester\.venv\Scripts\python.exe'
   Official calendar, graded interface and AI policy remain unconfirmed.
 - **Independent review** — Pending @divitsambodhi. Record the revision,
   your own checks, outcome, decision, name and review date.
+
+### Task 12 — Scenario runner and runtime check
+
+- **Date and scope** — 2026-12-28, backtester, Member 2 (Preet Patel).
+  Codex-assisted implementation, testing and documentation. Tested commit
+  `0db7b14` on Task 11 base `99ae7a8`. PR pending.
+- **Change** — [Local scenario runner](backtester/README.md#local-scenario-runner)
+  reports JSON per case, isolates simulation state and labels each export
+  with the input kind, ID and requested dates. The engine is unchanged.
+- **Inputs and assumptions** — Synthetic data only. The [mixed batch](backtester/README.md#synthetic-mixed-batch)
+  uses `single_ticker.csv`, ₹1,000 virtual cash, lookback 2 and zero costs.
+  Each case starts without pre-range history. `equal90` targets 9,000 bps
+  divided equally in whole bps across tickers observed at today's close.
+  `cash` never trades.
+- **Checks** — Python 3.14.0, pytest 9.2.0, PowerShell at repository root.
+  Expected all tests to pass. Observed **16/16** [runner tests](backtester/tests/test_runner.py)
+  in 0.76 s, **216/216** backtester tests in 2.14 s and **327/327**
+  repository tests in 8.36 s. Counts overlap.
+
+```powershell
+$P = '.\backtester\.venv\Scripts\python.exe'
+& $P -B -m pytest -p no:cacheprovider -q backtester/tests/test_runner.py
+& $P -B -m pytest -p no:cacheprovider -q backtester/tests
+& .\backtester\research\task06\.venv\Scripts\python.exe -B -m pytest -p no:cacheprovider -q
+```
+
+- **Manual check** — Ran the exact [PowerShell example](backtester/README.md#synthetic-mixed-batch).
+  Expected and observed success, failure, success and exit `1`. The middle
+  case reported `ValueError: start date is after end date` and created no
+  directory. At the February 29 close, ₹900 / ₹10 gave 90 shares. The
+  March 1 open of ₹10 left ₹100 cash. Closing equity in `trade/daily.csv`
+  was ₹100 + 90 × ₹11.25 = ₹1,112.50. All three `idle` closes were ₹1,000.
+- **Isolation** — The CLI test also forced a missing A close on March 1
+  after a buy had settled. Both successful directories matched a clean
+  batch byte for byte across the three CSVs and manifest for each case.
+- **Synthetic runtime** — Ran the [benchmark and separate profile](backtester/README.md#synthetic-runtime-check)
+  on Windows 11 build 26300, Intel64 Family 6 Model 186 Stepping 2,
+  12 logical CPUs. Deterministic synthetic weekdays, 2020-01-06 through
+  2024-10-18, no seed or holiday model. Used `equal90`, ₹1,000,000 virtual
+  cash, lookback 20, 10 bps slippage and 5 bps fees. Expected 30 × 1,250
+  = 37,500 rows. Observed 37,500 rows, 1,250 sessions, 35,565 fills,
+  zero rejections and **1.8511693 s** for one run including loading,
+  simulation and export, excluding data generation and interpreter startup.
+  Logical input SHA-256 was
+  `a273ba605cb06d319c3ebcc36c1e8feb348640c3d73b9b4a7e685746bed53f31`.
+- **Bottlenecks and evidence** — In the separate synthetic `cProfile` replay,
+  cumulative times were 3.260 s in the engine, 0.773 s loading and 0.307 s
+  exporting. The engine spent 1.174 s executing rebalances and 0.918 s
+  sizing them. Valuation ran twice per session, once for reporting and
+  once for sizing. Nested times overlap and profiling adds overhead.
+  All four output hashes matched. The generated CSV, runs, `measurement.json`
+  and profile stay under ignored `backtester/runs/task12-synthetic/`.
+- **Limitations** — One local timing gives no guarantee for grading.
+  All 30 organizer scenarios remain hidden. Official entry point, runtime
+  budget, trading calendar and AI policy remain unconfirmed.
+- **Independent review** — Pending @divitsambodhi. Record the tested revision,
+  independent checks, outcome, decision, name and date.

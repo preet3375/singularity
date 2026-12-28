@@ -359,6 +359,35 @@ print(results[1].outcome)  # Rejection(reason='insufficient cash including fee')
 print(portfolio.cash, dict(portfolio.positions))  # 450 {'A': 5}
 ```
 
+## Look-ahead regression checks
+
+The [Task 11 tests](tests/test_lookahead.py) run a deterministic test strategy
+on [seven synthetic sessions](tests/fixtures/lookahead.csv). It waits for
+three actual observations and targets 50% in each of up to two tickers with
+three rising closes. A ticker needs a fresh bar to receive a target.
+
+Through the **2024-03-15 close**, the full run must agree with both a truncated
+run and a run with later prices multiplied by 1,000,000 for A and divided by
+1,000,000 for B. The latter also introduces FUTURE on March 18. The checks
+compare the callback's visible symbols, OHLCV windows and target decisions,
+every queued order, opening fills and rejections, the complete closing
+snapshots and the exported ledger through the cutoff.
+
+The four-share sell queued on March 15 remains part of the comparison. Only
+its verified `expired` ledger row is removed from the shorter run because
+truncation removes the next open. In the full run those shares sell at ₹95
+on March 18. B's missing-open rejection on March 14 must remain in both runs.
+
+A separate pair of runs changes only A's March 14 close from ₹110 to ₹70.
+The five-share opening fill must stay identical, including costs. By the
+close, equity falls by ₹200 and the strategy changes its target. A test-only
+negative control replaces the ₹100 fill with ₹110 in a copy of the results.
+It passes only if the comparison catches that specific opening discrepancy.
+
+Member 3 can compare the [saved pytest output](tests/evidence/task11-pytest.txt)
+with the offline commands below. The checks cover these synthetic cases
+under the local session and missing-bar rules.
+
 ## PowerShell setup
 
 Run from the repository root. This machine has Python 3.14.0 at the path below.
@@ -394,6 +423,7 @@ $TestPython = '.\backtester\.venv\Scripts\python.exe'
 & $TestPython -B -m pytest -p no:cacheprovider -q backtester/tests/test_rebalance.py
 & $TestPython -B -m pytest -p no:cacheprovider -q backtester/tests/test_engine.py
 & $TestPython -B -m pytest -p no:cacheprovider -q backtester/tests/test_export.py backtester/tests/test_reconciliation.py
+& $TestPython -B -m pytest -p no:cacheprovider -v --no-header --color=no backtester/tests/test_lookahead.py
 & $TestPython -B -m pytest -p no:cacheprovider -q backtester/tests
 & $TestPython -B -c "import backtester; print(backtester.__file__)"
 ```

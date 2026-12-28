@@ -1,0 +1,22 @@
+============================= test session starts =============================
+collecting ... collected 7 items
+
+backtester/tests/test_lookahead.py::test_truncated_prefix_keeps_all_events_except_its_artificial_expiry PASSED [ 14%]
+backtester/tests/test_lookahead.py::test_extreme_future_prices_and_new_symbol_do_not_change_prior_events PASSED [ 28%]
+backtester/tests/test_lookahead.py::test_warmup_gap_and_hand_calculated_balances PASSED [ 42%]
+backtester/tests/test_lookahead.py::test_fill_day_close_edit_preserves_opening_fill[zero-cost] PASSED [ 57%]
+backtester/tests/test_lookahead.py::test_fill_day_close_edit_preserves_opening_fill[with-costs] PASSED [ 71%]
+backtester/tests/test_lookahead.py::test_repeat_after_unrelated_run_has_no_shared_state PASSED [ 85%]
+backtester/tests/test_lookahead.py::test_negative_control_detects_fill_priced_at_later_close PASSED [100%]
+
+============================== 7 passed in 0.49s ==============================
+........................................................................ [ 36%]
+........................................................................ [ 72%]
+........................................................                 [100%]
+200 passed in 2.56s
+........................................................................ [ 23%]
+........................................................................ [ 46%]
+........................................................................ [ 69%]
+........................................................................ [ 92%]
+.......................                                                  [100%]
+311 passed in 24.53s

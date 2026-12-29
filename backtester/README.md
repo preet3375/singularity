@@ -5,6 +5,15 @@ sizes target positions, settles simulated orders at the next open and values
 holdings at the close. The local engine accepts a strategy factory.
 The examples use synthetic data and virtual cash.
 
+## Week 1 submission
+
+Run `python -m backtester.guide01.run` from the repository root for the
+[Guide 01 five-day replay](guide01/README.md). Add `--practice` for the
+supplied example. This exercise uses three input columns and an exact share
+count. The general backtester retains its seven-column input and weights.
+See [practice checks and the calculator comparison](guide01/VALIDATION.md)
+and [the current data review](../research/WEEK1_DATA_REVIEW.md).
+
 ## Local scenario runner
 
 No organizer entry point is available. This provisional [CLI](runner.py)

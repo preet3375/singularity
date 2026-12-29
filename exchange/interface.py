@@ -15,7 +15,9 @@ import logging
 import threading
 from typing import Callable, Optional
 
-from exchange.accounts import release_for_order, reserve_for_order
+from exchange.accounts import (
+    release_for_order, release_shares, reserve_cash, reserve_for_order, reserve_shares,
+)
 from exchange.errors import (
     ExchangeError,
     InvalidOrderError,
@@ -126,6 +128,18 @@ class Exchange:
         snapshot without creating a duplicate order. Reusing the same
         ``client_order_id`` with different parameters raises ``InvalidOrderError``.
         """
+        return self._submit(trader_id, side, price_paise, quantity, client_order_id, market=False)
+
+    def submit_market_order(
+        self, trader_id: str, side: Side, quantity: int, client_order_id: str
+    ) -> Order:
+        """Fill immediately against available liquidity and expire any remainder."""
+        return self._submit(trader_id, side, 0, quantity, client_order_id, market=True)
+
+    def _submit(
+        self, trader_id: str, side: Side, price_paise: int, quantity: int,
+        client_order_id: str, *, market: bool,
+    ) -> Order:
         pending_notifications: list[tuple[FillCallback, Fill]] = []
 
         with self._lock:
@@ -137,7 +151,7 @@ class Exchange:
             if (
                 not isinstance(price_paise, int)
                 or isinstance(price_paise, bool)
-                or price_paise <= 0
+                or (not market and price_paise <= 0)
             ):
                 raise InvalidOrderError(
                     f"price_paise must be a positive integer (got {price_paise!r})"
@@ -164,9 +178,13 @@ class Exchange:
                     )
                 return self._get_order_unlocked(orig_order_id)
 
-            reserved_account = reserve_for_order(
-                prev_account, side, price_paise, quantity
-            )
+            if market and side is Side.BUY:
+                cost = self._engine.market_buy_cost(quantity)
+                reserved_account = reserve_cash(prev_account, cost) if cost else prev_account
+            elif market:
+                reserved_account = reserve_shares(prev_account, quantity)
+            else:
+                reserved_account = reserve_for_order(prev_account, side, price_paise, quantity)
 
             prev_seq = self._sequence
             prev_order_counter = self._order_counter
@@ -184,6 +202,7 @@ class Exchange:
                 remaining_quantity=quantity,
                 status=OrderStatus.OPEN,
                 sequence=seq,
+                is_market=market,
             )
 
             self._accounts[trader_id] = reserved_account
@@ -195,6 +214,10 @@ class Exchange:
                 self._order_counter = prev_order_counter
                 raise
 
+            if market and side is Side.SELL and result.order.remaining_quantity:
+                self._accounts[trader_id] = release_shares(
+                    self._accounts[trader_id], result.order.remaining_quantity
+                )
             self._client_orders[idem_key] = (spec, result.order.order_id)
             if not self._book.has_order(result.order.order_id):
                 self._filled_orders[result.order.order_id] = result.order

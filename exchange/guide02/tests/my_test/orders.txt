@@ -1,0 +1,7 @@
+L Z S 101 4
+M Y S 0 3
+L X B 98 1
+L W B 100 2
+M V S 0 4
+X Z
+L Y B 99 2

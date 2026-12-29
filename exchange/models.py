@@ -55,17 +55,18 @@ class Side(StrEnum):
 
 
 class OrderStatus(StrEnum):
-    """Lifecycle states of a limit order."""
+    """Lifecycle states of an order."""
 
     OPEN = "OPEN"
     PARTIALLY_FILLED = "PARTIALLY_FILLED"
     FILLED = "FILLED"
     CANCELLED = "CANCELLED"
+    EXPIRED = "EXPIRED"
 
 
 @dataclass(frozen=True)
 class Order:
-    """Immutable snapshot of a limit order on the exchange."""
+    """Immutable snapshot of an order on the exchange."""
 
     order_id: str
     client_order_id: str
@@ -76,6 +77,7 @@ class Order:
     remaining_quantity: int
     status: OrderStatus
     sequence: int
+    is_market: bool = False
 
     def __post_init__(self) -> None:
         _require_non_empty_str(self.order_id, "order_id")
@@ -85,7 +87,17 @@ class Order:
             raise InvalidOrderError(
                 f"side must be a Side enum member (got {self.side!r})"
             )
-        _require_positive_int(self.price_paise, "price_paise")
+        if type(self.is_market) is not bool:
+            raise InvalidOrderError("is_market must be boolean")
+        if self.is_market:
+            if not _is_strict_int(self.price_paise) or self.price_paise != 0:
+                raise InvalidOrderError("Market orders require a zero placeholder")
+            if self.status in (OrderStatus.CANCELLED, OrderStatus.PARTIALLY_FILLED):
+                raise InvalidOrderError("Market orders cannot rest or be cancelled")
+        else:
+            _require_positive_int(self.price_paise, "price_paise")
+        if self.status is OrderStatus.EXPIRED and (not self.is_market or not self.remaining_quantity):
+            raise InvalidOrderError("Only market remainders expire")
         _require_positive_int(self.quantity, "quantity")
         _require_non_negative_int(self.remaining_quantity, "remaining_quantity")
         if self.remaining_quantity > self.quantity:

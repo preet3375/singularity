@@ -1,8 +1,8 @@
 """Price-time priority matching engine for the single-stock exchange.
 
-Matches an incoming limit order (whose funds or shares are already reserved)
+Matches an incoming order (whose funds or shares are already reserved)
 against resting orders in an OrderBook, settles buyer and seller accounts,
-places any unfilled remainder onto the book, and returns the trades and final
+places any unfilled limit remainder onto the book, and returns the trades and final
 order snapshot.
 """
 
@@ -61,6 +61,26 @@ class MatchingEngine:
         """
         self._validate_preconditions(order, accounts)
 
+        return self._execute(order, accounts)
+
+    def match_exercise(self, order: Order) -> MatchResult:
+        """Only for isolated Guide 02 books with one distinct participant per ID."""
+        if order.status is not OrderStatus.OPEN or self._book.has_order(order.order_id):
+            raise InvalidOrderError("Expected a new open order")
+        return self._execute(order, None)
+
+    def market_buy_cost(self, quantity: int) -> int:
+        """Executable notional under the caller's exchange lock."""
+        cost = 0
+        for maker in self._book.iter_priority_orders(Side.SELL):
+            size = min(quantity, maker.remaining_quantity)
+            cost += size * maker.price_paise
+            quantity -= size
+            if not quantity:
+                break
+        return cost
+
+    def _execute(self, order: Order, accounts: MutableMapping[str, Account] | None) -> MatchResult:
         opposite_side = Side.SELL if order.side is Side.BUY else Side.BUY
         remaining = order.remaining_quantity
         trades: list[Trade] = []
@@ -69,7 +89,7 @@ class MatchingEngine:
             resting = self._book.peek_best(opposite_side)
             if resting is None:
                 break
-            if not self._prices_cross(order.side, order.price_paise, resting.price_paise):
+            if not order.is_market and not self._prices_cross(order.side, order.price_paise, resting.price_paise):
                 break
 
             fill_qty = min(remaining, resting.remaining_quantity)
@@ -78,21 +98,22 @@ class MatchingEngine:
             if order.side is Side.BUY:
                 buyer_id, seller_id = order.trader_id, resting.trader_id
                 buy_order_id, sell_order_id = order.order_id, resting.order_id
-                buyer_limit = order.price_paise
+                buyer_limit = trade_price if order.is_market else order.price_paise
             else:
                 buyer_id, seller_id = resting.trader_id, order.trader_id
                 buy_order_id, sell_order_id = resting.order_id, order.order_id
                 buyer_limit = resting.price_paise
 
-            new_buyer, new_seller = settle_trade(
-                buyer=accounts[buyer_id],
-                seller=accounts[seller_id],
-                trade_price_paise=trade_price,
-                quantity=fill_qty,
-                buyer_limit_price_paise=buyer_limit,
-            )
-            accounts[buyer_id] = new_buyer
-            accounts[seller_id] = new_seller
+            if accounts is not None:
+                new_buyer, new_seller = settle_trade(
+                    buyer=accounts[buyer_id],
+                    seller=accounts[seller_id],
+                    trade_price_paise=trade_price,
+                    quantity=fill_qty,
+                    buyer_limit_price_paise=buyer_limit,
+                )
+                accounts[buyer_id] = new_buyer
+                accounts[seller_id] = new_seller
 
             self._book.reduce_order(resting.order_id, fill_qty)
             remaining -= fill_qty
@@ -112,6 +133,8 @@ class MatchingEngine:
 
         if remaining == 0:
             final_status = OrderStatus.FILLED
+        elif order.is_market:
+            final_status = OrderStatus.EXPIRED
         elif remaining < order.quantity:
             final_status = OrderStatus.PARTIALLY_FILLED
         else:
@@ -122,7 +145,7 @@ class MatchingEngine:
             remaining_quantity=remaining,
             status=final_status,
         )
-        if remaining > 0:
+        if remaining > 0 and not order.is_market:
             self._book.add_order(final_order)
 
         return MatchResult(trades=tuple(trades), order=final_order)
@@ -145,7 +168,8 @@ class MatchingEngine:
 
         acct = accounts[order.trader_id]
         if order.side is Side.BUY:
-            required_cash = order.price_paise * order.quantity
+            required_cash = (self.market_buy_cost(order.quantity) if order.is_market
+                             else order.price_paise * order.quantity)
             if acct.reserved_cash_paise < required_cash:
                 raise InsufficientCashError(
                     f"Buyer {order.trader_id!r} reserved {acct.reserved_cash_paise} paise, "
@@ -163,7 +187,7 @@ class MatchingEngine:
         opposite_side = Side.SELL if order.side is Side.BUY else Side.BUY
         remaining = order.remaining_quantity
         for resting in self._book.iter_priority_orders(opposite_side):
-            if not self._prices_cross(order.side, order.price_paise, resting.price_paise):
+            if not order.is_market and not self._prices_cross(order.side, order.price_paise, resting.price_paise):
                 break
             if resting.trader_id == order.trader_id:
                 raise SelfTradeError(

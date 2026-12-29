@@ -104,6 +104,42 @@ Open. No remote checkpoint tag was found on 2026-12-27. Confirm the actual
 submitted revision with the team before tagging. [Bots](bots/README.md) are
 planned and have no implementation results in this checkpoint.
 
+### Member 2 Week 1 follow-up
+
+**29 December 2026 · Preet Patel's scope · Codex-assisted checks.**
+The earlier log above records the state on 27 December. This entry records
+the new evidence without assigning anyone a signature.
+
+- **Guide 01** — [Program and run instructions](backtester/guide01/README.md),
+  [stock output](backtester/guide01/actual.txt) and
+  [practice checks](backtester/guide01/VALIDATION.md). Working tree based on
+  `167ba70`, Python 3.14.0. All five practice lines match. Cases A–E and the
+  additional input and accounting checks passed. The provisional ICICIBANK
+  replay ends at ₹9,899.41. Confirm the Week 0 ticker. Divit still needs to
+  record independent predictions, observations and his signed decision.
+- **Chintan's data pipeline** — [Detailed audit](research/WEEK1_DATA_REVIEW.md)
+  of `167ba70`, data tree `78dbe2e`. **Hold for correction and retest.**
+  All 20 sampled rows agree numerically with NSE. One sample and three weekend
+  records use BE. The [rights issue](research/results/week1/rights.csv)
+  affects seven THANGAMAYL sessions. A separate 14-event ledger resolves
+  [37 replay differences](research/results/week1/reconciled.csv). All 388
+  flags have [recorded dispositions](research/results/week1/flags.csv).
+  See the audit for commands, tolerance, sources and required follow-up.
+- **Review status** — Preet's personal decision on Chintan's work remains
+  unsigned. Chintan reviews the research evidence. A separate reviewer must
+  verify Preet's data fixes in #6. No exchange review or checkpoint tag is
+  implied by this entry.
+
+From the repository root in the configured environment, the first command
+passed 20 tests, included in the second command's 347 passes. The final
+command passed four separate checks on the older archived sample.
+
+```powershell
+python -B -m pytest -p no:cacheprovider -q backtester/tests/test_guide01.py
+python -B -m pytest -p no:cacheprovider -q
+python -B backtester/research/task06/check_review.py -v
+```
+
 ## Week 2
 
 ### Task 07 — Fill timing, fees and slippage

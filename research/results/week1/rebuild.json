@@ -1,0 +1,22 @@
+{
+  "date_max": "2026-12-18",
+  "date_min": "2021-12-20",
+  "differences_with_actions": 0,
+  "differences_without_actions": 37,
+  "flagged_moves": 2,
+  "flags_match": true,
+  "independent_events": 14,
+  "large_gaps": 46,
+  "null_values": 0,
+  "original_events": 0,
+  "reconciliation": {
+    "added_missing_rows": 305,
+    "fixed_zero_volume": 63,
+    "removed_holiday_rows": 46
+  },
+  "revision": "167ba70c93bb6e7e8f9d6470dba139ab1df5f88d",
+  "rows": 59762,
+  "seed": 42,
+  "stocks": 50,
+  "total_flags": 388
+}

@@ -10,9 +10,11 @@ seed, commands and outcomes, including failed runs. Link the evidence in
 
 The [original Task 06 review](../backtester/research/task06/README.md) targets
 `b87d796` and stays at its original path so its replay commands keep working.
-The [current worksheet](WEEK1_DATA_REVIEW.md) targets `e949752`. It contains
-the new sample drawn from the 50-stock export and awaits independent checks.
-The two samples belong to different datasets.
+The [current review](WEEK1_DATA_REVIEW.md) checks the same 50-stock data tree
+at `e949752` and `167ba70`. The [20 comparisons](results/week1/sample.csv)
+and [isolated replay](results/week1/rebuild.json) are complete. The technical
+decision is on hold for series eligibility, adjustment consistency and the
+missing historical ledger. The two samples belong to different datasets.
 
 For the current handoff, Member 2 checks Member 1's data. Because Member 2
 also authored the data changes in PR #6, have another teammate independently

@@ -1,0 +1,11 @@
+event,input,fill_or_action,bids_after,asks_after,total_shares_traded_so_far
+1,L A S 102 4,,,,
+2,L B S 101 3,,,,
+3,L C S 101 5,,,,
+4,L D B 99 6,,,,
+5,L E B 102 6,,,,
+6,X C,,,,
+7,M F B 0 6,,,,
+8,L G B 99 2,,,,
+9,L H S 98 7,,,,
+10,X D,,,,

@@ -72,7 +72,9 @@ Prices and cash are entered in **paise**: `10000` = ₹100, and `100000` = ₹1,
 
 ## How matching works
 
-An order is matched when the buyer's maximum price is **at least** the seller's minimum price.
+Two limits cross when the buyer's maximum price is **at least** the seller's minimum price.
+Market orders consume the opposite side immediately. Use the Python API or
+the [Guide 02 file replay](guide02/README.md) for markets. The demo menu accepts limits.
 
 ```text
 Bob:   SELL 5 shares @ ₹100  ──┐
@@ -94,6 +96,8 @@ The exchange reserves cash for open BUY orders and shares for open SELL orders. 
 
 ```text
 exchange/
+├── guide02/           # Account-free file replay, fixtures and worksheet
+├── validation/        # Member 3 checks of the backtester and data pipeline
 ├── interface.py       # Main Exchange class: public entry point
 ├── matching.py        # Matches compatible buy/sell orders
 ├── order_book.py      # Stores and prioritizes waiting orders
@@ -146,6 +150,7 @@ print(exchange.get_best_bid_ask())
 |---|---|
 | `register_trader(...)` | Create a trader account |
 | `submit_limit_order(...)` | Place a buy or sell order |
+| `submit_market_order(trader_id, side, quantity, client_order_id)` | Sweep available makers and expire any remainder |
 | `cancel_order(...)` | Cancel an open order |
 | `get_order(...)` | Find an order, including filled ones |
 | `get_open_orders(...)` | List a trader's active orders |
@@ -178,11 +183,19 @@ Run integration tests only:
 python -m pytest exchange/tests/test_integration.py -v
 ```
 
-**Last documented result: 93 tests passed.** Tests cover validation, matching, account balances, cancellations, duplicate orders, and concurrent operations.
+Market buys must cover the entire executable cost at current ask prices.
+Market sells reserve the full request and immediately release unsold shares.
+Insufficient funds, insufficient inventory or a self-match reject the whole
+request before trading. A market snapshot has `is_market=True`, zero as a
+placeholder price and status `FILLED` or `EXPIRED`. The latter retains the
+unfilled count in `remaining_quantity`. Fill prices are always positive.
+
+See [Week 1 results](guide02/VALIDATION.md) for the original 93 tests,
+market coverage, exact outputs and stress measurements.
 
 ## Next steps
 
-The exchange, terminal demo, and automated tests are complete. Phase 2 will add a market-making bot that places and updates buy/sell orders while managing inventory risk.
+Complete the manual worksheet and independent review before Week 2 Contract 2 networking.
 
 ### Current Scope
 

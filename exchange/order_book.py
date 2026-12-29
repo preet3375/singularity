@@ -48,6 +48,8 @@ class OrderBook:
         """Add an open (or partially filled) order to its side and price queue."""
         if not isinstance(order, Order):
             raise InvalidOrderError(f"Expected Order instance (got {order!r})")
+        if order.is_market:
+            raise InvalidOrderError("Market orders cannot rest")
         if order.order_id in self._orders:
             raise InvalidOrderError(f"Duplicate order_id: {order.order_id!r}")
         if order.status not in _ACTIVE_STATUSES:

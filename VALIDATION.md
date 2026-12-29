@@ -106,7 +106,7 @@ planned and have no implementation results in this checkpoint.
 
 ### Member 2 Week 1 follow-up
 
-**29 December 2026 · Preet Patel's scope · Codex-assisted checks.**
+**29 December 2026 · Preet Patel's scope ·   checks.**
 The earlier log above records the state on 27 December. This entry records
 the new evidence without assigning anyone a signature.
 
@@ -140,12 +140,24 @@ python -B -m pytest -p no:cacheprovider -q
 python -B backtester/research/task06/check_review.py -v
 ```
 
+### Week 1 QE follow-up · 2026-12-29
+
+- Divit Sambodhi, Member 3 ·   working tree on `week1-qe` based
+  on `df793db`. [Guide 02](exchange/guide02/README.md) adds market orders
+  and global exercise IDs. [Builder evidence](exchange/guide02/VALIDATION.md)
+  covers eight matching fixtures and 5,000 generated events. Chintan's
+  independent decision and Divit's handwritten worksheet remain open.
+- [Member 3 automated review](exchange/validation/README.md) covers Preet's
+  merged #15 at `1fa1acd` and #6 at `67d95b2`. The five-day baseline
+  matched all lines and the stock run ended at ₹9,899.41. Divit's personal
+  predictions, calculator work, dated decisions and signatures remain open.
+
 ## Week 2
 
 ### Task 07 — Fill timing, fees and slippage
 
 - **Date and scope** — 2026-12-27, backtester, Member 2 (Preet Patel).
-  Codex-assisted implementation, tests and documentation. Tested uncommitted
+    implementation, tests and documentation. Tested uncommitted
   changes on top of `089dc99`. Task commit and PR pending.
 - **Change** — [Next-session execution](backtester/README.md#next-session-execution)
   returns one simulated fill or a reason for rejection. It leaves settlement
@@ -183,7 +195,7 @@ $P = '.\backtester\.venv\Scripts\python.exe'
 ### Task 08 — Position sizing and rebalancing
 
 - **Date and scope** — 2026-12-27, backtester, Member 2 (Preet Patel).
-  Codex-assisted code, tests and documentation. Tested implementation
+    code, tests and documentation. Tested implementation
   `d2d6b8d` on Task 07 base `0ddbf5e`. PR pending.
 - **Change** — [Position sizing and rebalancing](backtester/README.md#position-sizing-and-rebalancing)
   converts a complete target into whole-share deltas using current close equity
@@ -219,7 +231,7 @@ $P = '.\backtester\.venv\Scripts\python.exe'
 ### Task 09 — Chronological backtest loop
 
 - **Date and scope** — 2026-12-27, backtester, Member 2 (Preet Patel).
-  Codex-assisted implementation, tests and documentation. Tested code
+    implementation, tests and documentation. Tested code
   `776b213` on Task 08 base `0e17e71`. PR pending.
 - **Change** — [Chronological backtest](backtester/README.md#chronological-backtest)
   creates a new portfolio and calls a strategy factory once per run. Each
@@ -258,7 +270,7 @@ $P = '.\backtester\.venv\Scripts\python.exe'
 ### Task 10 — Trade ledger and result files
 
 - **Date and scope** — 2026-12-28, backtester, Member 2 (Preet Patel).
-  Codex-assisted code, tests and documentation. Tested implementation
+    code, tests and documentation. Tested implementation
   `2bc0935` on Task 09 base `09e8fe4`. PR pending.
 - **Change** — [Run results and export](backtester/README.md#trade-ledger-and-result-files)
   preserve the engine settings and streamed input hash. A new directory
@@ -301,7 +313,7 @@ $P = '.\backtester\.venv\Scripts\python.exe'
 ### Task 11 — Look-ahead and regression tests
 
 - **Date and scope** — 2026-12-28, backtester, Member 2 (Preet Patel).
-  Codex-assisted tests and documentation. Tested revision `62e65a9` on
+    tests and documentation. Tested revision `62e65a9` on
   Task 10 base `a5411d3`. PR pending.
 - **Change** — [Look-ahead checks](backtester/README.md#look-ahead-regression-checks)
   compare callback history and targets, orders, opening outcomes, holdings,
@@ -344,7 +356,7 @@ $P = '.\backtester\.venv\Scripts\python.exe'
 ### Task 12 — Scenario runner and runtime check
 
 - **Date and scope** — 2026-12-28, backtester, Member 2 (Preet Patel).
-  Codex-assisted implementation, testing and documentation. Tested commit
+    implementation, testing and documentation. Tested commit
   `0db7b14` on Task 11 base `99ae7a8`. PR pending.
 - **Change** — [Local scenario runner](backtester/README.md#local-scenario-runner)
   reports JSON per case, isolates simulation state and labels each export

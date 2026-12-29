@@ -11,6 +11,7 @@ CORPORATE_ACTIONS_DIR = RAW_DIR / "corporate_actions"
 PROCESSED_DIR = DATA_DIR / "processed"
 
 TICKERS_FILE = DATA_DIR / "tickers.txt"
+CORPORATE_ACTIONS_FILE = DATA_DIR / "corporate_actions.csv"
 DB_PATH = PROCESSED_DIR / "singularity.db"
 PRICES_CSV_PATH = PROCESSED_DIR / "prices.csv"
 FLAGS_CSV_PATH = PROCESSED_DIR / "flags.csv"
@@ -31,6 +32,9 @@ CONFIRMED_SPECIAL_SESSIONS = (
     "2026-11-08",
 )
 CONFIRMED_HOLIDAYS = ("2026-01-15",)
+VENDOR_RIGHTS_REPAIR_WINDOWS = (
+    ("THANGAMAYL", "2025-02-01", "2025-02-10"),
+)
 
 
 def default_date_range(today: date | None = None) -> tuple[date, date]:
@@ -43,3 +47,18 @@ def load_tickers(tickers_file: Path = TICKERS_FILE) -> list[str]:
     """Read non-empty, non-comment NSE ticker symbols from tickers.txt."""
     lines = tickers_file.read_text(encoding="utf-8").splitlines()
     return [line.strip() for line in lines if line.strip() and not line.strip().startswith("#")]
+
+
+def load_corporate_actions(actions_file: Path = CORPORATE_ACTIONS_FILE):
+    """Load the verified historical split/bonus ledger as a DataFrame."""
+    import pandas as pd
+
+    if not actions_file.exists():
+        return pd.DataFrame(columns=["date", "ticker", "ratio"])
+    df = pd.read_csv(actions_file)
+    if df.empty:
+        return pd.DataFrame(columns=["date", "ticker", "ratio"])
+    df["date"] = pd.to_datetime(df["date"]).dt.strftime("%Y-%m-%d")
+    df["ticker"] = df["ticker"].astype(str).str.strip().str.upper()
+    df["ratio"] = df["ratio"].astype(float)
+    return df[["date", "ticker", "ratio"]].drop_duplicates(subset=["date", "ticker"]).reset_index(drop=True)

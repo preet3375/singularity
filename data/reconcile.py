@@ -7,7 +7,13 @@ import pandas as pd
 
 from data.adjust import apply_split_adjustments
 from data.clean import clean_prices
-from data.config import BHAVCOPY_DIR, CONFIRMED_HOLIDAYS, CONFIRMED_SPECIAL_SESSIONS, STANDARD_COLUMNS
+from data.config import (
+    BHAVCOPY_DIR,
+    CONFIRMED_HOLIDAYS,
+    CONFIRMED_SPECIAL_SESSIONS,
+    STANDARD_COLUMNS,
+    VENDOR_RIGHTS_REPAIR_WINDOWS,
+)
 from data.download import create_nse_session, download_nse_bhavcopy
 
 BhavcopyFetcher = Callable[[date, list[str] | None], pd.DataFrame]
@@ -106,10 +112,31 @@ def reconcile_with_bhavcopy(
     if added_frames:
         out = pd.concat([out, *added_frames], ignore_index=True)
 
+    repaired_vendor_rows = 0
+    for repair_ticker, start_str, end_str in VENDOR_RIGHTS_REPAIR_WINDOWS:
+        window_mask = (
+            (out["ticker"] == repair_ticker)
+            & (out["date"] >= start_str)
+            & (out["date"] <= end_str)
+        )
+        for d_str in sorted(out.loc[window_mask, "date"].unique()):
+            d_obj = datetime.strptime(d_str, "%Y-%m-%d").date()
+            bhav = clean_prices(fetcher(d_obj, [repair_ticker]))
+            bhav = apply_split_adjustments(bhav, splits_df=splits_df)
+            bhav = bhav[(bhav["date"] == d_str) & (bhav["ticker"] == repair_ticker)]
+            if bhav.empty:
+                continue
+            nse_row = bhav.iloc[0]
+            row_mask = (out["ticker"] == repair_ticker) & (out["date"] == d_str)
+            for col in ("open", "high", "low", "close", "adj_close", "volume"):
+                out.loc[row_mask, col] = float(nse_row[col])
+            repaired_vendor_rows += int(row_mask.sum())
+
     out = clean_prices(out)
     stats = {
         "removed_holiday_rows": removed_holiday_rows,
         "fixed_zero_volume": fixed_zero_volume,
         "added_missing_rows": added_missing_rows,
+        "repaired_vendor_rows": repaired_vendor_rows,
     }
     return out, stats

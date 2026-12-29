@@ -397,3 +397,34 @@ $P = '.\backtester\.venv\Scripts\python.exe'
   budget, trading calendar and AI policy remain unconfirmed.
 - **Independent review** — Pending @divitsambodhi. Record the tested revision,
   independent checks, outcome, decision, name and date.
+
+
+### Member 1 Week 1 — Data pipeline fixes, corporate actions & rights repair
+
+- **Date, component, author, branch** — 2026-12-29, `data/`, Member 1 (Chintan Makvana), branch `member1` (merged `origin/main` `df793db` + `origin/member1` `42ef901`). AI-assisted implementation and testing.
+- **Change and README link** — [Data pipeline README](data/README.md).
+- **Fixes applied:**
+  1. **Corporate-action ledger (`data/corporate_actions.csv` & `data/processed/prices.actions.csv`):** Persisted all 14 verified NSE split/bonus events (`2022–2026`) in SQLite (`applied_corporate_actions`) and `prices.actions.csv`. `build_all.py` filters `data/corporate_actions.csv` to active `tickers` and merges with `downloaded_splits`.
+  2. **THANGAMAYL rights-window repair (`2025-02-01` – `2025-02-10`):** Restored the 7 pre-record-date sessions from official NSE bhavcopies (e.g. `2025-02-01` close `1819.80`, volume `17360.0`), removing Yahoo Finance's partial `1.03216705` rights scaling under the splits/bonuses-only policy.
+  3. **Series eligibility (`EQ` vs `BE`/`BZ`):** `parse_bhavcopy_csv` prioritizes `EQ` and keeps `BE`/`BZ` only for trade-to-trade equity surveillance periods (`JPPOWER`, `TATAINVEST`, `TTML`), while `validate.py` (`find_non_eq_series_rows`) flags all 6 `BE` rows in `data/processed/flags.csv` as `non_eq_series`.
+  4. **Pre-clean structural logging:** `validate_prices(..., pre_clean_df=...)` logs `missing_ohlc`, `price_above_zero`, `volume_not_negative`, `ohlc_bounds`, and `one_row_per_date_ticker` before `clean_prices` drops invalid rows.
+  5. **Pending daily update preserved:** Retained `2026-12-22` automated daily update (`50` stocks, `59,862` rows, `2021-12-20` to `2026-12-22`, `0` nulls, `394` flags).
+- **Independent review** — Pending @preet3375.
+
+### Member 1 Week 1 — Independent validation of Divit's exchange (Guide 02)
+
+- **Date, reviewer, target** — 2026-12-29, Chintan Makvana (Member 1), `exchange/` on `origin/main` (`df793db`). Did not modify `exchange/`.
+- **Guide 02 reference baseline (`reference/book.py`):** Verified `main` (14 lines: 5 fills, 17 shares, ₹1,707 total traded value, remaining `OPEN G B 99 1`, no asks) and all 7 test folders (`empty`, `no_cross`, `fifo`, `levels`, `cancel`, `sweep`, plus `my_test`: resting sell `L A S 100 5` + incoming `M B S 0 3` -> `EXPIRE B 3`) matched `expected.txt` 8/8.
+- **Divit's `exchange.Exchange` results:**
+  - **Passed:** `tests/no_cross`, `tests/levels`, limit-order price-time priority, FIFO at equal prices, partial fills, resting-order execution prices, limit order leftovers, cash & share conservation, reservation & release of funds, repeated cancel rejection, and invalid inputs (`0` qty, negative price, `bool`, `float`). `exchange/tests` passed.
+  - **Gaps / Recommended fixes for Divit:**
+    1. **Market orders (`M`) & expiration (`EXPIRE`) not implemented:** `Exchange` only exposes `submit_limit_order`, so `main`, `tests/empty`, `tests/fifo`, `tests/sweep`, and `tests/my_test` cannot be executed as market orders. Recommend adding `submit_market_order` with immediate fill-or-expire semantics.
+    2. **Cross-trader `client_order_id` reuse (`tests/cancel`):** `Exchange` scopes `client_order_id` uniqueness to `(trader_id, client_order_id)`. While same-trader reuse with different parameters raises `InvalidOrderError`, reusing an ID across different traders (`L K B 95 4` then `X K` then `L K S 98 5`) is accepted. Recommend enforcing global `order_id`/`client_order_id` uniqueness if required by Guide 02.
+
+### Member 1 Week 1 — Review of Preet's research (PR #15)
+
+- **Date, reviewer, target** — 2026-12-29, Chintan Makvana (Member 1), `research/WEEK1_DATA_REVIEW.md` and `research/results/week1/*` (`df793db`).
+- **Independent checks:**
+  - Verified `THANGAMAYL` 2:15 rights divisor arithmetic: `17 * 1904.50 / (15 * 1904.50 + 2 * 1400) = 1.03216705`, `1819.80 / 1.03216705 = 1763.08667`, `int(17360 * 1.03216705) = 17918` (exact match with `research/results/week1/rights.csv`).
+  - Verified all 14 split/bonus events in `research/results/week1/actions.csv` and persisted them into `data/corporate_actions.csv` and `data/processed/prices.actions.csv`.
+  - Verified `backtester.data_loader.load_prices('data/processed/prices.csv')` loads `59,862` bars, `50` tickers, `1,243` dates (`2021-12-20` to `2026-12-22`) cleanly.

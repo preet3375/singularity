@@ -50,6 +50,35 @@ def test_reconcile_fixes_zero_volume_removes_holiday_and_fills_special_session()
     assert reconciled.loc[reconciled["date"] == "2026-01-16", "volume"].iloc[0] == 2500.0
 
 
+def test_reconcile_repairs_thangamayl_rights_window() -> None:
+    df = pd.DataFrame(
+        [
+            {"date": "2025-01-31", "ticker": "THANGAMAYL", "open": 1759.4, "high": 1831.15, "low": 1757.35, "close": 1823.45, "adj_close": 1823.45, "volume": 20158.0},
+            {"date": "2025-02-01", "ticker": "THANGAMAYL", "open": 1766.67, "high": 1811.72, "low": 1734.60, "close": 1763.09, "adj_close": 1763.09, "volume": 17918.0},
+            {"date": "2025-02-11", "ticker": "THANGAMAYL", "open": 1839.0, "high": 1839.0, "low": 1790.0, "close": 1809.30, "adj_close": 1809.30, "volume": 50329.0},
+        ]
+    )
+
+    def mock_bhavcopy(d: date, _tickers: list[str] | None) -> pd.DataFrame:
+        if d == date(2025, 2, 1):
+            return pd.DataFrame(
+                [{"date": "2025-02-01", "ticker": "THANGAMAYL", "open": 1823.5, "high": 1870.0, "low": 1790.4, "close": 1819.8, "adj_close": 1819.8, "volume": 17360.0}]
+            )
+        return pd.DataFrame()
+
+    reconciled, stats = reconcile_with_bhavcopy(
+        df,
+        tickers=["THANGAMAYL"],
+        special_sessions=(),
+        confirmed_holidays=(),
+        bhavcopy_fetcher=mock_bhavcopy,
+    )
+    assert stats["repaired_vendor_rows"] == 1
+    row = reconciled[reconciled["date"] == "2025-02-01"].iloc[0]
+    assert row["close"] == 1819.8
+    assert row["volume"] == 17360.0
+
+
 def test_historical_isin_recovers_eternal_equity_bars() -> None:
     # The Jan 15 report also has a BL row with the same ISIN. Only EQ is valid here.
     dates = {

@@ -4,7 +4,7 @@ from math import isfinite
 from pathlib import Path
 import pandas as pd
 
-from data.config import ANOMALY_RETURN_THRESHOLD, FLAGS_CSV_PATH, MAX_CALENDAR_GAP_DAYS
+from data.config import ANOMALY_RETURN_THRESHOLD, BHAVCOPY_DIR, FLAGS_CSV_PATH, MAX_CALENDAR_GAP_DAYS
 
 
 def flag_anomalies(
@@ -141,6 +141,45 @@ def find_weekend_rows(df: pd.DataFrame) -> pd.DataFrame:
     return df.loc[mask, ["date", "ticker"]].reset_index(drop=True)
 
 
+def find_non_eq_series_rows(
+    df: pd.DataFrame,
+    bhavcopy_dir: Path = BHAVCOPY_DIR,
+) -> pd.DataFrame:
+    """Identify exported rows whose NSE bhavcopy series is non-EQ (e.g. BE/BZ trade-to-trade)."""
+    cols = ["date", "ticker", "check", "detail"]
+    if df.empty or not bhavcopy_dir.exists():
+        return pd.DataFrame(columns=cols)
+
+    present = set(zip(df["date"].astype(str), df["ticker"].astype(str)))
+    records: list[dict[str, str]] = []
+    for path in sorted(bhavcopy_dir.glob("*.csv")):
+        d_str = path.stem
+        bhav = pd.read_csv(path)
+        srs_col = "SctySrs" if "SctySrs" in bhav.columns else ("SERIES" if "SERIES" in bhav.columns else None)
+        sym_col = "TckrSymb" if "TckrSymb" in bhav.columns else ("SYMBOL" if "SYMBOL" in bhav.columns else None)
+        if srs_col is None or sym_col is None:
+            continue
+        bhav[srs_col] = bhav[srs_col].astype(str).str.strip().str.upper()
+        bhav[sym_col] = bhav[sym_col].astype(str).str.strip().str.upper()
+        eq_syms = set(bhav.loc[bhav[srs_col] == "EQ", sym_col])
+        non_eq = bhav[bhav[srs_col].isin(("BE", "BZ"))]
+        for _, r in non_eq.iterrows():
+            t = r[sym_col]
+            if t in eq_syms or (d_str, t) not in present:
+                continue
+            records.append(
+                {
+                    "date": d_str,
+                    "ticker": t,
+                    "check": "non_eq_series",
+                    "detail": f"series={r[srs_col]}; equity trade-to-trade segment, kept for continuity",
+                }
+            )
+    if not records:
+        return pd.DataFrame(columns=cols)
+    return pd.DataFrame(records, columns=cols).drop_duplicates(subset=["date", "ticker", "check"])
+
+
 def build_flags_log(
     df: pd.DataFrame,
     return_threshold: float = ANOMALY_RETURN_THRESHOLD,
@@ -208,6 +247,10 @@ def build_flags_log(
                 }
             )
             entries.append(move_log[cols])
+
+        non_eq = find_non_eq_series_rows(df)
+        if not non_eq.empty:
+            entries.append(non_eq[cols])
 
     if not entries:
         return pd.DataFrame(columns=cols)

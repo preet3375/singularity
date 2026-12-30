@@ -51,3 +51,26 @@ def test_pre_clean_structural_issues_are_logged(tmp_path: Path) -> None:
     assert "missing_ohlc" in checks
     assert "price_above_zero" in checks
     assert "one_row_per_date_ticker" in checks
+
+
+def test_non_eq_series_rows_are_flagged(tmp_path: Path) -> None:
+    from data.validate import find_non_eq_series_rows
+
+    bhav_dir = tmp_path / "bhavcopy"
+    bhav_dir.mkdir()
+    (bhav_dir / "2024-03-02.csv").write_text(
+        "TradDt,TckrSymb,SctySrs,OpnPric,HghPric,LwPric,ClsPric,TtlTradgVol\n"
+        "2024-03-02,JPPOWER,BE,10,11,9,10.5,1000\n"
+        "2024-03-02,INFY,EQ,1500,1520,1490,1510,5000\n",
+        encoding="utf-8",
+    )
+    df = pd.DataFrame(
+        [
+            {"date": "2024-03-02", "ticker": "JPPOWER", "open": 10, "high": 11, "low": 9, "close": 10.5, "volume": 1000.0},
+            {"date": "2024-03-02", "ticker": "INFY", "open": 1500, "high": 1520, "low": 1490, "close": 1510, "volume": 5000.0},
+        ]
+    )
+    flagged = find_non_eq_series_rows(df, bhavcopy_dir=bhav_dir)
+    assert len(flagged) == 1
+    assert flagged.loc[0, "ticker"] == "JPPOWER"
+    assert flagged.loc[0, "check"] == "non_eq_series"

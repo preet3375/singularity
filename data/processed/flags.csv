@@ -165,6 +165,7 @@ date,ticker,check,detail
 2024-03-02,INOXWIND,not_a_weekday,weekend trading date (check special session e.g. Muhurat)
 2024-03-02,IRCTC,not_a_weekday,weekend trading date (check special session e.g. Muhurat)
 2024-03-02,J&KBANK,not_a_weekday,weekend trading date (check special session e.g. Muhurat)
+2024-03-02,JPPOWER,non_eq_series,"series=BE; equity trade-to-trade segment, kept for continuity"
 2024-03-02,JPPOWER,not_a_weekday,weekend trading date (check special session e.g. Muhurat)
 2024-03-02,JSL,not_a_weekday,weekend trading date (check special session e.g. Muhurat)
 2024-03-02,JUBLINGREA,not_a_weekday,weekend trading date (check special session e.g. Muhurat)
@@ -183,6 +184,7 @@ date,ticker,check,detail
 2024-03-02,SBILIFE,not_a_weekday,weekend trading date (check special session e.g. Muhurat)
 2024-03-02,SHYAMMETL,not_a_weekday,weekend trading date (check special session e.g. Muhurat)
 2024-03-02,TATACONSUM,not_a_weekday,weekend trading date (check special session e.g. Muhurat)
+2024-03-02,TATAINVEST,non_eq_series,"series=BE; equity trade-to-trade segment, kept for continuity"
 2024-03-02,TATAINVEST,not_a_weekday,weekend trading date (check special session e.g. Muhurat)
 2024-03-02,TECHM,not_a_weekday,weekend trading date (check special session e.g. Muhurat)
 2024-03-02,THANGAMAYL,not_a_weekday,weekend trading date (check special session e.g. Muhurat)
@@ -190,6 +192,8 @@ date,ticker,check,detail
 2024-03-02,TRIDENT,not_a_weekday,weekend trading date (check special session e.g. Muhurat)
 2024-03-02,TTML,not_a_weekday,weekend trading date (check special session e.g. Muhurat)
 2024-03-02,USHAMART,not_a_weekday,weekend trading date (check special session e.g. Muhurat)
+2024-03-15,JPPOWER,non_eq_series,"series=BE; equity trade-to-trade segment, kept for continuity"
+2024-03-15,TATAINVEST,non_eq_series,"series=BE; equity trade-to-trade segment, kept for continuity"
 2024-04-23,ASTERDM,move_beyond_20pct,daily return -22.18%; verify corporate action
 2024-05-18,ANANDRATHI,not_a_weekday,weekend trading date (check special session e.g. Muhurat)
 2024-05-18,ASTERDM,not_a_weekday,weekend trading date (check special session e.g. Muhurat)
@@ -232,6 +236,7 @@ date,ticker,check,detail
 2024-05-18,SBILIFE,not_a_weekday,weekend trading date (check special session e.g. Muhurat)
 2024-05-18,SHYAMMETL,not_a_weekday,weekend trading date (check special session e.g. Muhurat)
 2024-05-18,TATACONSUM,not_a_weekday,weekend trading date (check special session e.g. Muhurat)
+2024-05-18,TATAINVEST,non_eq_series,"series=BE; equity trade-to-trade segment, kept for continuity"
 2024-05-18,TATAINVEST,not_a_weekday,weekend trading date (check special session e.g. Muhurat)
 2024-05-18,TECHM,not_a_weekday,weekend trading date (check special session e.g. Muhurat)
 2024-05-18,THANGAMAYL,not_a_weekday,weekend trading date (check special session e.g. Muhurat)
@@ -287,6 +292,7 @@ date,ticker,check,detail
 2025-02-01,TRIDENT,not_a_weekday,weekend trading date (check special session e.g. Muhurat)
 2025-02-01,TTML,not_a_weekday,weekend trading date (check special session e.g. Muhurat)
 2025-02-01,USHAMART,not_a_weekday,weekend trading date (check special session e.g. Muhurat)
+2025-09-08,TTML,non_eq_series,"series=BE; equity trade-to-trade segment, kept for continuity"
 2026-02-01,ANANDRATHI,not_a_weekday,weekend trading date (check special session e.g. Muhurat)
 2026-02-01,ASTERDM,not_a_weekday,weekend trading date (check special session e.g. Muhurat)
 2026-02-01,ASTRAL,not_a_weekday,weekend trading date (check special session e.g. Muhurat)

@@ -7,6 +7,10 @@ The examples use synthetic data and virtual cash.
 
 ## Week 1 submission
 
+The Event Horizon [CSV entry point](main.py) takes `--prices`, `--weights`,
+`--cash`, `--cost` and `--out`. It handles fractional targets and the v1
+holiday and halt rules. See the [submission checks](../submission/README.md).
+
 Run `python -m backtester.guide01.run` from the repository root for the
 [Guide 01 five-day replay](guide01/README.md). Add `--practice` for the
 supplied example. This exercise uses three input columns and an exact share
@@ -16,9 +20,8 @@ and [the current data review](../research/WEEK1_DATA_REVIEW.md).
 
 ## Local scenario runner
 
-No organizer entry point is available. This provisional [CLI](runner.py)
-uses virtual INR and two toy strategies. The 30 organizer scenarios remain
-hidden. Run from the repository root after [setup](#powershell-setup).
+The separate local [CLI](runner.py) uses virtual INR and two toy strategies.
+Run from the repository root after [setup](#powershell-setup).
 
 Repeat `--case ID CSV START END STRATEGY` for a batch. Each case validates
 the [whole CSV](#load-prices) before selecting observed dates in the inclusive

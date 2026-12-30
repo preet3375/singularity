@@ -1,0 +1,9 @@
+# Keep datasets in the checkout for research, outside source archives.
+data/raw export-ignore
+data/processed export-ignore
+data/corporate_actions.csv export-ignore
+research/results export-ignore
+backtester/research/task06/results export-ignore
+backtester/guide01/*.csv export-ignore
+backtester/guide01/practice/*.csv export-ignore
+backtester/tests/fixtures export-ignore

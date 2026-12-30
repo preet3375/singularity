@@ -21,7 +21,12 @@ The project has two systems:
 | System | Purpose | Status |
 |---|---|---|
 | **1. Stock Exchange** | Accept, match, cancel, and track orders | Complete |
-| **2. Market-Making Bot** | Automatically buy and sell while managing risk | Planned |
+| **2. Market-Making Bot** | Quote through the Event Horizon simulator | [Implemented](../bots/README.md) |
+
+The account-based examples below use direct Python calls. For the submission
+server, run `python -m exchange.main --port 9000`. It speaks newline-delimited
+JSON over TCP. The [submission checks](../submission/README.md) run a separate
+simulator for the bot and test four connections to this server.
 
 ### What can the exchange do?
 

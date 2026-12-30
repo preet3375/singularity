@@ -25,6 +25,25 @@ link the PR when available. Sign only your own review on its actual date.
 For an audit bug, link its issue, fix PR and retest. For a data flag, record
 date, ticker, check and action in the detailed log, then link it here.
 
+## Week 1 submission integration
+
+Automated checks on 2026-12-30, local `week1-submission` based on `6830c64`.
+The [submission guide for this repository](submission/README.md) links the
+two contract drafts checked at Starter Pack revision `077be06`.
+
+- Python 3.14 on Windows, `python -m pytest -q` passed 411 tests, including
+  49 submission checks. `python -m pytest -q exchange/validation/check_week1.py`
+  passed 5 additional checks.
+- The strategy and fractional backtester processed 59,862 historical records
+  over 1,243 dates. The maximum daily allocation was 90%. All equity values
+  were finite with initial cash 1,000,000 and proportional cost 0.001.
+- `python submission/package.py --preview` created and checked a data-free
+  source ZIP. Its extracted Dockerfile built on Linux with Python 3.11.
+  Offline tests passed with 2 CPUs and 4 GB, four concurrent clients and
+  ten local sessions. An additional 6,000-step session passed.
+- The team confirmed the registered ID `mossad` for the final archive.
+  Independent review and official portal evaluation are pending.
+
 ## Week 1 retrospective
 
 Recorded **2026-12-27** against `main` at `e949752`. These checks were rerun

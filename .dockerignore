@@ -1,0 +1,14 @@
+**
+!horizon.yaml
+!strategy/
+strategy/*
+!strategy/main.py
+!backtester/
+backtester/*
+!backtester/main.py
+!exchange/
+exchange/*
+!exchange/*.py
+!bots/
+bots/*
+!bots/main.py

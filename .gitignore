@@ -13,6 +13,7 @@ build/
 dist/
 *.egg-info/
 .worktrees/
+/submission/out/
 
 # Existing tracked inputs remain available to the reconciliation tests.
 /data/raw/**

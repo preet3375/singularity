@@ -64,7 +64,11 @@ class MatchingEngine:
         return self._execute(order, accounts)
 
     def match_exercise(self, order: Order) -> MatchResult:
-        """Only for isolated Guide 02 books with one distinct participant per ID."""
+        """Match without account settlement for Guide 02 and Contract 2.
+
+        Use a distinct internal participant per order. The caller handles
+        connection ownership independently of these internal identifiers.
+        """
         if order.status is not OrderStatus.OPEN or self._book.has_order(order.order_id):
             raise InvalidOrderError("Expected a new open order")
         return self._execute(order, None)

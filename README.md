@@ -3,6 +3,13 @@
 Python team project for researching strategies on historical NSE prices and
 simulating a stock exchange with virtual money.
 
+## Week 1 submission
+
+See [submission instructions](submission/README.md) for the four Event
+Horizon entry points, the offline Docker test and data-free ZIP packaging.
+Run `python submission/check.py` from the root with Python 3.11 or later.
+Set the exact public Team ID in [horizon.yaml](horizon.yaml) before packaging.
+
 ## Team and review assignments
 
 | Component | Builder | Independent validator |
@@ -12,11 +19,11 @@ simulating a stock exchange with virtual money.
 | [Exchange](exchange/README.md) | Divit Sambodhi | Chintan Makvana |
 | [Bots](bots/README.md) | Divit Sambodhi | Preet Patel |
 | [Research](research/README.md) | Preet Patel | Chintan Makvana |
-| Trading strategy (planned) | Chintan Makvana | Divit Sambodhi |
+| [Trading strategy](strategy/main.py) | Chintan Makvana | Divit Sambodhi |
 
 [CODEOWNERS](.github/CODEOWNERS) routes reviews by path. Update it when a
 component moves, a reviewer changes or a new path needs a different reviewer.
-Add a specific strategy rule once its location is agreed. For shared files
+For shared files
 and any work by the usual validator, request an independent teammate manually.
 
 ## Run tests

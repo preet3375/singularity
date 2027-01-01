@@ -1,6 +1,12 @@
 """Interactive terminal demo for ExchangeClient vs a live Exchange and human trader."""
 
-from bots import ExchangeClient
+from bots import (
+    ExchangeClient,
+    NoiseTrader,
+    RandomWalkPriceSource,
+    Simulation,
+    TakerTrader,
+)
 from exchange import Exchange, ExchangeError, Side
 
 
@@ -89,6 +95,75 @@ def _print_fills(client: ExchangeClient) -> None:
         )
 
 
+def _print_ascii_price_path(prices: list[int], width: int = 50, height: int = 10) -> None:
+    if not prices:
+        print("  <no steps>")
+        return
+    if len(prices) > width:
+        indices = [int(i * (len(prices) - 1) / (width - 1)) for i in range(width)]
+        sampled = [prices[idx] for idx in indices]
+    else:
+        sampled = list(prices)
+
+    lo = min(sampled)
+    hi = max(sampled)
+    span = hi - lo
+    grid = [[" " for _ in range(len(sampled))] for _ in range(height)]
+    for col, price in enumerate(sampled):
+        row = height // 2 if span == 0 else (height - 1) - int(round((price - lo) * (height - 1) / span))
+        grid[row][col] = "*"
+
+    print(f"\n--- ASCII Fair Price Path (min={lo}, max={hi} paise, samples={len(sampled)}/{len(prices)}) ---")
+    for r_idx, row_chars in enumerate(grid):
+        label = f"{hi:>7}" if r_idx == 0 else (f"{lo:>7}" if r_idx == height - 1 else "       ")
+        print(f"{label} | {''.join(row_chars)}")
+    print(f"        +-{'-' * len(sampled)}")
+
+
+def _run_simulation_menu() -> None:
+    seed = _parse_number(input("Master seed (e.g. 42): "))
+    steps = _parse_number(input("Number of steps (e.g. 200): "))
+    num_noise = _parse_number(input("Number of NoiseTraders (e.g. 4): "))
+    num_takers = _parse_number(input("Number of TakerTraders (e.g. 2): "))
+
+    for name, val, low in (
+        ("seed", seed, 0),
+        ("steps", steps, 0),
+        ("noise traders", num_noise, 0),
+        ("taker traders", num_takers, 0),
+    ):
+        if not isinstance(val, int) or isinstance(val, bool) or val < low:
+            print(f"\nError: {name} must be an integer >= {low} (got {val!r}).")
+            return
+
+    sim_ex = Exchange()
+    ps = RandomWalkPriceSource(start_price_paise=10_000, step_std_paise=40.0)
+    traders: list[NoiseTrader | TakerTrader] = [
+        NoiseTrader(sim_ex, f"noise_{i}") for i in range(num_noise)
+    ] + [TakerTrader(sim_ex, f"taker_{i}") for i in range(num_takers)]
+
+    df = Simulation(sim_ex, ps, traders, seed=seed, steps=steps).run()
+    total_trades = int(df["cumulative_trades"].iloc[-1]) if len(df) else 0
+    total_rejected = int(df["rejected_orders"].sum()) if len(df) else 0
+    best_bid, best_ask = sim_ex.get_best_bid_ask()
+
+    print("\n=== Simulation Summary ===")
+    print(f"Seed: {seed} | Steps: {steps} | NoiseTraders: {num_noise} | TakerTraders: {num_takers}")
+    print(f"Total Trades: {total_trades} | Total Rejected Orders: {total_rejected}")
+    print(f"Final Best Bid: {best_bid} | Final Best Ask: {best_ask}")
+    if len(df):
+        print(
+            f"Fair Price: start={int(df['fair_price'].iloc[0])}, "
+            f"end={int(df['fair_price'].iloc[-1])}, "
+            f"min={int(df['fair_price'].min())}, max={int(df['fair_price'].max())}"
+        )
+        print("\nLast 5 steps:")
+        print(df.tail(5).to_string(index=False))
+        _print_ascii_price_path([int(p) for p in df["fair_price"].tolist()])
+    else:
+        print("No steps executed (0 rows).")
+
+
 def main() -> None:
     ex = Exchange()
     client = ExchangeClient(ex, "bot")
@@ -111,14 +186,15 @@ def main() -> None:
         print("  8) Human: Place BUY / SELL order")
         print("  9) Human: Cancel order")
         print(" 10) Human: View account & open orders")
-        print(" 11) Exit")
-        choice = input("Choose [1-11]: ").strip()
+        print(" 11) Run simulation")
+        print(" 12) Exit")
+        choice = input("Choose [1-12]: ").strip()
 
-        if choice == "11":
+        if choice == "12":
             print("Goodbye.")
             break
-        if choice not in {str(i) for i in range(1, 11)}:
-            print("Invalid choice. Enter 1-11.")
+        if choice not in {str(i) for i in range(1, 12)}:
+            print("Invalid choice. Enter 1-12.")
             continue
 
         if choice in {"1", "2"}:
@@ -208,6 +284,9 @@ def main() -> None:
 
         elif choice == "10":
             _print_human_summary(ex)
+
+        elif choice == "11":
+            _run_simulation_menu()
 
 
 if __name__ == "__main__":
